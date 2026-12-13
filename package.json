@@ -1,0 +1,16 @@
+{
+  "name": "study-planner-app",
+  "version": "0.1.0",
+  "description": "AI 맞춤형 학습 플래너 (Electron + Python 백엔드)",
+  "main": "electron/main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "license": "MIT",
+  "dependencies": {
+    "dompurify": "^3.5.1",
+    "electron": "^45.7.0",
+    "marked": "^18.4.1",
+    "vis-network": "^10.1.7"
+  }
+}

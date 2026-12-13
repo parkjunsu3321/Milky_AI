@@ -1,0 +1,71 @@
+const { app, BrowserWindow, shell, dialog } = require('electron');
+const { spawn } = require('child_process');
+const net = require('net');
+const path = require('path');
+
+const ROOT = path.join(__dirname, '..');
+let py = null;
+let win = null;
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const s = net.createServer();
+    s.listen(0, '127.0.0.1', () => {
+      const { port } = s.address();
+      s.close(() => resolve(port));
+    });
+    s.on('error', reject);
+  });
+}
+
+async function waitHealthy(port, tries = 120) {
+  for (let i = 0; i < tries; i++) {
+    if (py && py.exitCode !== null) throw new Error('Python 백엔드가 종료되었습니다.');
+    try {
+      const r = await fetch(`http://127.0.0.1:${port}/api/health`);
+      if (r.ok) return await r.json();
+    } catch (_) { /* 아직 기동 중 */ }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  throw new Error('백엔드 기동 시간 초과');
+}
+
+async function start() {
+  const port = await freePort();
+  py = spawn(process.env.PYTHON || 'python3', ['-m', 'backend.server'], {
+    cwd: ROOT,
+    env: {
+      ...process.env,
+      PORT: String(port),
+      STUDY_DATA_DIR: path.join(app.getPath('userData'), 'data'),
+      PYTHONUNBUFFERED: '1',
+    },
+    stdio: ['ignore', 'inherit', 'inherit'],
+  });
+  const health = await waitHealthy(port);
+
+  win = new BrowserWindow({
+    width: 1400, height: 900, minWidth: 980, minHeight: 640,
+    title: 'AI 학습 플래너',
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  const origin = `http://127.0.0.1:${port}`;
+  // 외부 링크는 기본 브라우저로 연다.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:/.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  win.webContents.on('will-navigate', (e, url) => {
+    if (!url.startsWith(origin)) { e.preventDefault(); if (/^https?:/.test(url)) shell.openExternal(url); }
+  });
+  await win.loadURL(origin + (health.keys ? '' : '/?nokeys=1'));
+}
+
+app.whenReady().then(() => start().catch((err) => {
+  dialog.showErrorBox('시작 실패', String(err.message || err));
+  app.quit();
+}));
+
+function killPy() { if (py && py.exitCode === null) py.kill(); }
+app.on('before-quit', killPy);
+app.on('window-all-closed', () => { killPy(); app.quit(); });
