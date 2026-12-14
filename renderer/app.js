@@ -5,6 +5,49 @@ const COLORS = { locked: 'rgba(160,158,190,.16)', available: 'rgba(124,108,255,.
 const INK = { locked: '#6f6d92', available: '#8f80ff', in_progress: '#ff9f5a', completed: '#3ad1a0' };
 const LABELS = { locked: '미개척', available: '착륙 가능', in_progress: '탐사 중', completed: '정복 완료' };
 let network = null;
+const tried = new Set(); // 이름 짓기를 이미 시도한 프로젝트
+
+// ---------------------------------------------------------------- 우주 이름·행성 그림
+const galaxyOf = (p) => p.galaxy || p.title.replace(/\s*(학습\s*)?(커리큘럼|로드맵|과정|계획|플랜)\s*$/, '') + ' 은하';
+const planetOf = (c) => c.planet || c.title;
+const esc = (t) => String(t).replace(/[<>&]/g, (m) => ({ '<': '‹', '>': '›', '&': '＆' }[m]));
+// 상태별 행성 색 [밝은 면, 본색, 그림자]
+const TONES = { locked: ['#8d8aa8', '#4a4868', '#24233a'], available: ['#d6d0ff', '#7c6cff', '#2e2384'],
+  in_progress: ['#ffe0c2', '#ff8d4a', '#8a2f1c'], completed: ['#c9fff0', '#2fc495', '#0d5a4a'] };
+const MODELS = ['rocky', 'ringed', 'banded', 'moons', 'ice']; // 단계(깊이)마다 다른 모형
+
+// 단계 = 선행 행성으로부터의 깊이. 단계마다 행성 모형이 달라진다.
+function stagesOf(chapters) {
+  const byId = Object.fromEntries(chapters.map((c) => [c.id, c]));
+  const stage = {};
+  const depth = (id) => stage[id] ??= byId[id].prerequisites.length
+    ? 1 + Math.max(...byId[id].prerequisites.map((p) => (byId[p] ? depth(p) : 0))) : 0;
+  chapters.forEach((c) => depth(c.id));
+  return stage;
+}
+
+// 단계마다 모형이 바뀌는 행성 SVG. selected면 궤도 후광을 두른다.
+function planetImage(c, stage, selected) {
+  const [lt, base, dk] = TONES[c.status];
+  const model = MODELS[stage % MODELS.length];
+  const ringBack = `<ellipse cx="100" cy="100" rx="92" ry="22" fill="none" stroke="${lt}" stroke-opacity=".45" stroke-width="7" transform="rotate(-20 100 100)"/>`;
+  const ringFront = `<path d="M8 100 A92 22 0 0 0 192 100" fill="none" stroke="${lt}" stroke-opacity=".9" stroke-width="7" transform="rotate(-20 100 100)"/>`;
+  const extra = {
+    rocky: `<circle cx="80" cy="85" r="10" fill="${dk}" opacity=".35"/><circle cx="118" cy="120" r="14" fill="${dk}" opacity=".3"/><circle cx="120" cy="78" r="6" fill="${dk}" opacity=".35"/><circle cx="84" cy="124" r="5" fill="${dk}" opacity=".3"/>`,
+    ringed: '',
+    banded: `<g clip-path="url(#c)" opacity=".35"><rect x="30" y="72" width="140" height="9" fill="${lt}"/><rect x="30" y="94" width="140" height="13" fill="${dk}"/><rect x="30" y="118" width="140" height="7" fill="${lt}"/></g>`,
+    moons: `<circle cx="170" cy="48" r="11" fill="${lt}"/><circle cx="34" cy="150" r="7" fill="${lt}" opacity=".85"/><ellipse cx="100" cy="100" rx="82" ry="82" fill="none" stroke="${lt}" stroke-opacity=".25" stroke-dasharray="3 6"/>`,
+    ice: `<ellipse cx="100" cy="52" rx="30" ry="10" fill="#ffffff" opacity=".75" clip-path="url(#c)"/><circle cx="100" cy="100" r="62" fill="none" stroke="${lt}" stroke-opacity=".35" stroke-width="6"/>`,
+  }[model];
+  const halo = selected ? '<circle cx="100" cy="100" r="96" fill="none" stroke="#fff" stroke-width="3" stroke-dasharray="6 6"/>' : '';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+<defs><radialGradient id="g" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="${lt}"/><stop offset=".5" stop-color="${base}"/><stop offset="1" stop-color="${dk}"/></radialGradient>
+<radialGradient id="a" r="50%"><stop offset=".55" stop-color="${base}" stop-opacity=".45"/><stop offset="1" stop-color="${base}" stop-opacity="0"/></radialGradient>
+<clipPath id="c"><circle cx="100" cy="100" r="56"/></clipPath></defs>
+${c.status === 'locked' ? '' : '<circle cx="100" cy="100" r="80" fill="url(#a)"/>'}${halo}
+${model === 'ringed' ? ringBack : ''}<circle cx="100" cy="100" r="56" fill="url(#g)"/>${extra}${model === 'ringed' ? ringFront : ''}</svg>`;
+  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+}
 
 // ---------------------------------------------------------------- 유틸
 function h(tag, attrs = {}, ...kids) {
@@ -84,7 +127,7 @@ async function showHome() {
         h('div', {},
           h('span', { class: 'hero-tag' }, '🛰️ 오늘의 탐사 일지'),
           h('h1', {}, `${hello}, 탐사 대원님!`),
-          h('p', {}, recent ? `"${recent.title}" 탐사를 이어서 해 볼까요?` : '출발 지점과 목적지만 정하면 AI가 행성 항로를 그려 드려요.'),
+          h('p', {}, recent ? `"${galaxyOf(recent)}" 탐사를 이어서 해 볼까요?` : '출발 지점과 목적지만 정하면 AI가 행성 항로를 그려 드려요.'),
           h('button', { class: 'hero-btn', onclick: recent ? () => showProject(recent.id) : showNew },
             recent ? '탐사 재개 →' : '새 탐사 출발 →')),
         h('div', { class: 'ring', style: `--p:${pct}` }, h('div', {}, h('b', {}, `${pct}%`), h('small', {}, '탐사 진도')))),
@@ -93,13 +136,18 @@ async function showHome() {
         stat('🪐', '--plum-tint', '탐사 미션', projects.length, '개설된 항로', null),
         stat('🌍', '--green-tint', '정복한 행성', `${done}/${total}`, total ? `${pct}% 정복` : '출발 전', null),
         stat('🚀', '--orange-tint', '다음 목적지', recent ? `${recent.completed}/${recent.chapters}` : '—',
-          recent ? recent.title : '새 탐사를 시작해 보세요',
+          recent ? galaxyOf(recent) : '새 탐사를 시작해 보세요',
           recent ? () => showProject(recent.id) : showNew)),
       h('h2', { class: 'sec-title' }, '🗺️ 탐사 미션 목록'),
       projects.length ? h('table', { class: 'table' },
-        h('thead', {}, h('tr', {}, h('th', {}, '미션'), h('th', {}, '목적지'), h('th', {}, '행성'), h('th', {}, '정복률'))),
+        h('thead', {}, h('tr', {}, h('th', {}, '은하'), h('th', {}, '🎯 목적지'), h('th', {}, '📍 현재 상태'), h('th', {}, '행성'), h('th', {}, '정복률'))),
         h('tbody', {}, projects.map((p) => h('tr', { onclick: () => showProject(p.id) },
-          h('td', {}, h('b', {}, p.title)), h('td', { class: 'goal' }, p.goal),
+          h('td', {}, h('b', {}, '🌌 ' + galaxyOf(p)), h('div', { class: 'muted small' }, p.title)),
+          h('td', {}, h('b', {}, '🪐 ' + p.destination.planet), h('div', { class: 'muted small' }, p.destination.title)),
+          h('td', {}, p.current
+            ? [h('span', { class: 'badge', style: `background:${COLORS[p.current.status]};color:${INK[p.current.status]}` }, '● ' + LABELS[p.current.status]),
+              h('div', { class: 'small' }, h('b', {}, p.current.planet), h('span', { class: 'muted' }, ` · ${p.current.title}`))]
+            : h('span', { class: 'badge', style: `background:${COLORS.completed};color:${INK.completed}` }, '🏆 은하 정복')),
           h('td', {}, `${p.completed} / ${p.chapters}`),
           h('td', {}, h('div', { class: 'bar' }, h('i', { style: `width:${(p.completed / p.chapters) * 100}%` })))))))
         : h('p', { class: 'muted' }, '아직 탐사 미션이 없습니다. 왼쪽 메뉴의 "새 탐사"에서 출발해 보세요.'))));
@@ -139,9 +187,59 @@ function showNew() {
 function setNav(on) {
   document.getElementById('nav-home').classList.toggle('on', on === 'home');
   document.getElementById('nav-new').classList.toggle('on', on === 'new');
+  document.getElementById('nav-collection').classList.toggle('on', on === 'collection');
 }
 document.getElementById('nav-home').addEventListener('click', () => showHome());
 document.getElementById('nav-new').addEventListener('click', () => showNew());
+document.getElementById('nav-collection').addEventListener('click', () => showCollection());
+
+// ---------------------------------------------------------------- 컬렉션
+// 정복한 행성(퀴즈 통과)과 모든 행성을 정복한 은하를 뱃지로 모아 보여 준다.
+async function showCollection() {
+  if (network) { network.destroy(); network = null; }
+  setNav('collection');
+  let views;
+  try { views = await Promise.all((await api('/projects')).map((p) => api('/projects/' + p.id))); } catch (e) { return fail(e); }
+  const all = views.flatMap((v) => v.plan.chapters);
+  const got = all.filter((c) => c.status === 'completed').length;
+  const galaxies = views.filter((v) => v.plan.chapters.every((c) => c.status === 'completed')).length;
+
+  const galaxyBadge = (v) => {
+    const chs = v.plan.chapters;
+    const n = chs.filter((c) => c.status === 'completed').length;
+    const pct = Math.round((n / chs.length) * 100);
+    const stage = stagesOf(chs);
+    return h('section', { class: 'card galaxy-card' },
+      h('div', { class: 'galaxy-head' },
+        h('div', { class: 'gbadge' + (n === chs.length ? ' earned' : ''), style: `--p:${pct}` }, h('span', {}, n === chs.length ? '🏆' : '🌌')),
+        h('div', {},
+          h('h3', {}, galaxyOf(v.plan)),
+          h('div', { class: 'muted small' }, `${v.plan.title} · 행성 ${n}/${chs.length} 수집`),
+          h('span', { class: 'badge', style: n === chs.length ? `background:${COLORS.completed};color:${INK.completed}` : `background:${COLORS.locked};color:${INK.locked}` },
+            n === chs.length ? '은하 정복 뱃지 획득' : `은하 뱃지까지 ${chs.length - n}개`)),
+        h('button', { onclick: () => showProject(v.id) }, '행성 지도 →')),
+      h('div', { class: 'planet-badges' }, chs.map((c) => {
+        const ok = c.status === 'completed';
+        return h('div', { class: 'pbadge' + (ok ? ' earned' : ''), title: ok ? `${c.title} · 최고 ${Math.round(c.best_ratio * 100)}%` : '아직 정복하지 못한 행성' },
+          h('img', { src: planetImage(ok ? c : { ...c, status: 'locked' }, stage[c.id], false), alt: '' }),
+          h('b', {}, ok ? planetOf(c) : '???'),
+          h('small', {}, ok ? (c.motto || c.title) : c.title));
+      })));
+  };
+
+  $app.replaceChildren(h('div', { class: 'dash' },
+    h('div', { class: 'dash-main' },
+      h('h1', { class: 'page-title' }, '🏅 행성 컬렉션'),
+      h('p', { class: 'muted page-sub' }, '퀴즈를 통과해 정복한 행성이 뱃지로 쌓여요. 은하의 모든 행성을 정복하면 은하 뱃지를 받아요.'),
+      h('div', { class: 'stats' },
+        h('div', { class: 'stat' }, h('div', { class: 'chip', style: 'background:var(--green-tint)' }, '🪐'),
+          h('div', {}, h('div', { class: 'num' }, `${got}/${all.length}`), h('b', {}, '수집한 행성'))),
+        h('div', { class: 'stat' }, h('div', { class: 'chip', style: 'background:var(--orange-tint)' }, '🏆'),
+          h('div', {}, h('div', { class: 'num' }, `${galaxies}/${views.length}`), h('b', {}, '정복한 은하'))),
+        h('div', { class: 'stat' }, h('div', { class: 'chip', style: 'background:var(--plum-tint)' }, '✨'),
+          h('div', {}, h('div', { class: 'num' }, all.length ? `${Math.round((got / all.length) * 100)}%` : '0%'), h('b', {}, '컬렉션 달성률')))),
+      views.length ? views.map(galaxyBadge) : h('p', { class: 'muted' }, '아직 탐사한 은하가 없어요. "새 탐사"에서 출발해 보세요.'))));
+}
 
 // ---------------------------------------------------------------- 프로젝트(그래프)
 async function showProject(pid, selectId) {
@@ -149,45 +247,57 @@ async function showProject(pid, selectId) {
   let view;
   try { view = await api('/projects/' + pid); } catch (e) { return fail(e); }
   const plan = view.plan;
+  if (!plan.galaxy && !tried.has(pid)) {
+    tried.add(pid);
+    try {
+      await waitJob(() => api(`/projects/${pid}/cosmos`, { method: 'POST' }),
+        '행성에 이름을 붙이는 중입니다', '챕터의 목표와 특성에 맞는 은하·행성 이름을 짓고 있어요');
+      return showProject(pid, selectId);
+    } catch (e) { console.warn(e); }
+  }
   const graph = h('div', { id: 'graph' });
   const side = h('div', { class: 'side' });
 
   $app.replaceChildren(
     h('div', { class: 'topbar' }, h('button', { onclick: showHome }, '← 관제 센터'),
-      h('h1', {}, plan.title)),
+      h('h1', {}, '🌌 ' + galaxyOf(plan), h('small', { class: 'muted' }, plan.title))),
     h('div', { class: 'legend' }, Object.entries(LABELS).map(([k, v]) =>
       h('span', {}, h('i', { style: `background:${INK[k]}` }), v)),
       h('span', {}, `정복 기준: 퀴즈 ${Math.round(view.pass_ratio * 100)}%`)),
     h('div', { class: 'proj-view' }, graph, side));
 
   const byId = Object.fromEntries(plan.chapters.map((c) => [c.id, c]));
+  const stage = stagesOf(plan.chapters);
+  const face = '"Segoe UI", "Malgun Gothic", sans-serif';
   const nodes = new vis.DataSet(plan.chapters.map((c, i) => ({
-    id: c.id, label: `${i + 1}. ${c.title}\n난이도 ${c.difficulty} · ${c.estimated_hours}h` +
-      (c.attempts ? `\n최고 ${Math.round(c.best_ratio * 100)}%` : ''),
-    shape: 'dot', size: 14 + c.difficulty * 4, widthConstraint: { maximum: 200 },
-    color: { background: INK[c.status], border: 'rgba(255,255,255,.35)',
-      highlight: { background: INK[c.status], border: '#ffffff' },
-      hover: { background: INK[c.status], border: '#ffffff' } },
-    borderWidth: 2, borderWidthSelected: 4,
-    shadow: { enabled: c.status !== 'locked', color: INK[c.status], size: 26, x: 0, y: 0 },
-    font: { color: c.status === 'locked' ? '#8f8db5' : '#ecebff', size: 13, face: '"Segoe UI", "Malgun Gothic", sans-serif', strokeWidth: 0, background: 'rgba(12,13,38,.9)' },
+    id: c.id, shape: 'image', image: planetImage(c, stage[c.id], false),
+    size: 34 + c.difficulty * 10, // 난이도가 높을수록 큰 행성
+    label: `<b>${esc(planetOf(c))}</b>\n${i + 1}. ${esc(c.title)}` + (c.attempts ? ` · 최고 ${Math.round(c.best_ratio * 100)}%` : ''),
+    widthConstraint: { maximum: 210 },
+    font: { multi: 'html', face, size: 12, color: c.status === 'locked' ? '#77759a' : '#b9b6dc', strokeWidth: 0, background: 'rgba(12,13,38,.85)',
+      bold: { face, size: 16, color: c.status === 'locked' ? '#8f8db5' : '#ffffff' } },
   })));
   const edges = new vis.DataSet(plan.chapters.flatMap((c) =>
     c.prerequisites.map((p) => ({ from: p, to: c.id, arrows: 'to' }))));
   network = new vis.Network(graph, { nodes, edges }, {
-    layout: { hierarchical: { direction: 'UD', sortMethod: 'directed', levelSeparation: 165, nodeSpacing: 240 } },
+    layout: { hierarchical: { direction: 'UD', sortMethod: 'directed', levelSeparation: 220, nodeSpacing: 260 } },
     physics: false, interaction: { hover: true },
     edges: { color: { color: 'rgba(169,159,255,.4)', hover: '#a99fff', highlight: '#ffffff' }, width: 1.6, dashes: [5, 7], smooth: { type: 'cubicBezier' } },
   });
 
+  let current = null;
   const select = (id) => {
     const c = byId[id];
+    if (current) nodes.update({ id: current, image: planetImage(byId[current], stage[current], false) });
+    nodes.update({ id, image: planetImage(c, stage[id], true) });
+    current = id;
     side.replaceChildren(
       h('span', { class: 'badge', style: `background:${COLORS[c.status]};color:${INK[c.status]}` }, '● ' + LABELS[c.status]),
-      h('h2', {}, c.title), h('p', {}, c.description),
+      h('h2', {}, '🪐 ' + planetOf(c)), c.motto && h('p', { class: 'motto' }, c.motto),
+      h('p', { class: 'chapter-name' }, `📘 ${c.title}`), h('p', {}, c.description),
       h('p', { class: 'muted' }, `난이도 ${c.difficulty}/5 · 약 ${c.estimated_hours}시간` +
         (c.attempts ? ` · 시도 ${c.attempts}회 · 최고 ${Math.round(c.best_ratio * 100)}%` : '')),
-      c.prerequisites.length ? h('p', {}, '🛸 경유 행성: ', c.prerequisites.map((p) => byId[p]?.title).join(', ')) : h('p', { class: 'muted' }, '🛸 첫 번째 착륙지'),
+      c.prerequisites.length ? h('p', {}, '🛸 경유 행성: ', c.prerequisites.map((p) => byId[p] && planetOf(byId[p])).join(', ')) : h('p', { class: 'muted' }, '🛸 첫 번째 착륙지'),
       h('h4', {}, '세부 목차'), h('ul', {}, c.sections.map((s) => h('li', {}, s.title))),
       h('h4', {}, '완료 기준'), h('ul', {}, c.completion_criteria.map((s) => h('li', {}, s))),
       h('button', { class: 'primary', disabled: c.status === 'locked',
@@ -196,7 +306,7 @@ async function showProject(pid, selectId) {
   };
   network.on('click', (p) => { if (p.nodes[0]) select(p.nodes[0]); });
   const first = selectId || plan.chapters.find((c) => c.status !== 'completed' && c.status !== 'locked')?.id || plan.chapters[0].id;
-  network.selectNodes([first]); select(first);
+  select(first);
 }
 
 // ---------------------------------------------------------------- 학습 화면
@@ -220,8 +330,8 @@ async function showLearn(pid, cid, tab = 'lecture') {
     h('button', { class: tab === 'quiz' ? 'on' : '', onclick: () => showLearn(pid, cid, 'quiz') }, '📝 테스트'));
   $app.replaceChildren(
     h('div', { class: 'topbar' },
-      h('button', { onclick: () => showProject(pid, cid) }, '← 그래프'),
-      h('h1', {}, c.title), tabs,
+      h('button', { onclick: () => showProject(pid, cid) }, '← 행성 지도'),
+      h('h1', {}, `🪐 ${planetOf(c)}`, h('small', { class: 'muted' }, c.title)), tabs,
       h('button', { title: '강의 다시 생성', onclick: async () => {
         if (!confirm('강의 자료를 새로 생성할까요?')) return;
         try {

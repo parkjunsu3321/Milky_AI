@@ -2,6 +2,7 @@ const { app, BrowserWindow, shell, dialog } = require('electron');
 const { spawn } = require('child_process');
 const net = require('net');
 const path = require('path');
+const fs = require('fs');
 
 const ROOT = path.join(__dirname, '..');
 let py = null;
@@ -32,7 +33,9 @@ async function waitHealthy(port, tries = 120) {
 
 async function start() {
   const port = await freePort();
-  py = spawn(process.env.PYTHON || 'python3', ['-m', 'backend.server'], {
+  // PYTHON 환경변수 > 프로젝트 .venv > 시스템 python3
+  const venvPy = path.join(ROOT, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
+  py = spawn(process.env.PYTHON || (fs.existsSync(venvPy) ? venvPy : 'python3'), ['-m', 'backend.server'], {
     cwd: ROOT,
     env: {
       ...process.env,

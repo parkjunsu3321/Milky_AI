@@ -234,3 +234,35 @@ def analyze_weakness(chapter: dict, result: dict) -> Feedback:
         "점수": f'{result["score"]}/{result["max_score"]}',
     }, ensure_ascii=False)
     return _structured(Feedback, system, user)
+
+
+# ------------------------------------------------------------------ 우주 이름
+class PlanetName(BaseModel):
+    id: str = Field(description="챕터 id 그대로")
+    name: str = Field(description="챕터 주제와 목표를 은유한 2~5글자 한국어 행성 이름. 예: 작업 분해와 에이전트 계획 → 플라네아")
+    motto: str = Field(description="행성을 소개하는 15자 이내 한 줄. 예: 계획이 태어나는 행성")
+
+
+class Cosmos(BaseModel):
+    galaxy: str = Field(description="커리큘럼 전체를 은하로 부른 이름. '○○ 은하' 형태. 예: 에이전틱 시스템 개발 학습 커리큘럼 → 에이전틱 시스템 은하")
+    planets: list[PlanetName]
+
+
+def name_cosmos(plan: dict) -> dict:
+    """커리큘럼을 은하로, 챕터를 행성으로 이름 붙여 plan에 galaxy / chapter.planet / chapter.motto를 채운다."""
+    system = (
+        "학습 커리큘럼을 우주 탐사 세계관으로 이름 붙인다. 챕터마다 주제·목표·특성을 은유한 "
+        "고유한 행성 이름을 짓는다. 이름은 라틴어·그리스어 어근이나 핵심 단어를 변형해 "
+        "부르기 쉽고 예쁘게 만들고, 챕터끼리 겹치지 않게 한다. 은하 이름은 커리큘럼 주제를 담는다."
+    )
+    user = json.dumps({
+        "커리큘럼": plan["title"], "목표": plan["goal"],
+        "챕터": [{"id": c["id"], "title": c["title"], "description": c["description"]} for c in plan["chapters"]],
+    }, ensure_ascii=False)
+    out = _structured(Cosmos, system, user)
+    names = {p.id: p for p in out.planets}
+    plan["galaxy"] = out.galaxy
+    for c in plan["chapters"]:
+        if c["id"] in names:
+            c["planet"], c["motto"] = names[c["id"]].name, names[c["id"]].motto
+    return plan

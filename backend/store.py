@@ -96,9 +96,18 @@ def list_projects() -> list[dict]:
             continue
         progress = read_json(d / "progress.json", {"chapters": {}})
         st = chapter_status(plan, progress)
+        chs = plan["chapters"]
+        name = lambda c: {"planet": c.get("planet") or c["title"], "title": c["title"]}  # noqa: E731
+        # 목적지 = 다른 행성의 선행이 아닌 마지막 행성, 현재 위치 = 탐사 중 > 착륙 가능 순 첫 행성
+        pre = {p for c in chs for p in c["prerequisites"]}
+        dest = [c for c in chs if c["id"] not in pre][-1]
+        cur = next((c for s in ("in_progress", "available") for c in chs if st[c["id"]] == s), None)
         out.append({
+            "destination": name(dest),
+            "current": cur and {**name(cur), "status": st[cur["id"]]},
             "id": d.name,
             "title": plan["title"],
+            "galaxy": plan.get("galaxy"),
             "goal": plan["goal"],
             "chapters": len(plan["chapters"]),
             "completed": sum(1 for s in st.values() if s == "completed"),

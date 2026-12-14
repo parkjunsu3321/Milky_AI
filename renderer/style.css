@@ -144,3 +144,27 @@ background:conic-gradient(#fff calc(var(--p)*1%),rgba(255,255,255,.22) 0)}
 .warnbox{background:var(--orange-tint);border:1px solid var(--orange);padding:10px 14px;border-radius:8px;margin-bottom:14px}
 
 [hidden]{display:none!important}
+
+/* 은하·행성 이름 */
+.topbar h1 small{font-size:12px;font-weight:500;margin-left:10px}
+.small{font-size:12px}
+.motto{margin:-2px 0 10px;color:var(--plum-ink);font-style:italic}
+.chapter-name{display:inline-block;margin:0 0 6px;padding:4px 10px;border-radius:999px;background:var(--plum-tint);font-size:12px;font-weight:600}
+
+/* 컬렉션 */
+.galaxy-card{padding:22px 24px;margin-bottom:18px}
+.galaxy-head{display:flex;align-items:center;gap:18px;margin-bottom:18px}
+.galaxy-head>div:nth-child(2){flex:1;min-width:0}
+.galaxy-head h3{margin:0 0 2px;font-size:18px}
+.galaxy-head .badge{margin-top:6px}
+.gbadge{--p:0;flex:none;width:72px;height:72px;border-radius:50%;display:grid;place-items:center;
+background:conic-gradient(var(--plum) calc(var(--p)*1%),var(--line) 0)}
+.gbadge span{width:58px;height:58px;border-radius:50%;display:grid;place-items:center;font-size:28px;background:#14163a}
+.gbadge.earned{background:conic-gradient(#ffd56b,#ff9f5a,#ffd56b);box-shadow:0 0 24px rgba(255,213,107,.45)}
+.planet-badges{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px}
+.pbadge{display:flex;flex-direction:column;align-items:center;text-align:center;padding:14px 10px;border-radius:16px;background:rgba(255,255,255,.03);border:1px dashed var(--line-strong);opacity:.55}
+.pbadge img{width:84px;height:84px}
+.pbadge b{margin-top:4px;font-size:14px}
+.pbadge small{font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.pbadge.earned{opacity:1;border:1px solid rgba(58,209,160,.45);background:linear-gradient(180deg,rgba(58,209,160,.12),rgba(255,255,255,.02));box-shadow:0 8px 24px rgba(58,209,160,.12)}
+.table td .badge{margin-bottom:4px}

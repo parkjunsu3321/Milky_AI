@@ -102,8 +102,24 @@ def create_project(body: NewProject):
         raise HTTPException(400, "배경 지식과 목표를 입력하세요.")
 
     def work():
-        plan = tasks.planner.create_study_graph(body.background, body.goal)
-        return {"id": store.new_project(plan.model_dump())}
+        plan = tasks.planner.create_study_graph(body.background, body.goal).model_dump()
+        try:
+            plan = tasks.name_cosmos(plan)
+        except Exception:  # noqa: BLE001  이름 짓기 실패는 프로젝트 생성을 막지 않는다
+            traceback.print_exc()
+        return {"id": store.new_project(plan)}
+
+    return {"job": run_job(work)}
+
+
+@app.post("/api/projects/{pid}/cosmos")
+def make_cosmos(pid: str):
+    """은하·행성 이름이 없는 기존 프로젝트에 이름을 붙인다."""
+    plan = store.load_plan(pid)
+
+    def work():
+        store.write_json(store.project_dir(pid) / "plan.json", tasks.name_cosmos(plan))
+        return {"ok": True}
 
     return {"job": run_job(work)}
 
