@@ -1,6 +1,8 @@
 """강의 생성 / 튜터 채팅 / 퀴즈 생성 / 채점 / 약점 분석."""
 import json
+import random
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Literal
 
@@ -92,7 +94,40 @@ def generate_lecture(plan: dict, chapter: dict) -> Lecture:
         "기존_추천_자료_URL": known,
         "검색_결과": results,
     }, ensure_ascii=False)
-    return _structured(Lecture, system, user)
+    lec = _structured(Lecture, system, user)
+    # 한 번의 호출로는 짧은 개요만 나오므로, 섹션마다 따로 깊게 쓴다.
+    # 분량은 예상 학습 시간에 비례: 1시간당 약 4,000자 읽기 + 섹션별 실습
+    # ponytail: 섹션당 상한 9,000자(모델 출력 한도). 더 길게 하려면 섹션을 하위 단위로 나눠 호출.
+    per = int(min(9000, max(2500, chapter["estimated_hours"] * 4000 / max(1, len(lec.sections)))))
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        bodies = list(pool.map(lambda s: _deepen(plan, chapter, lec, s, per), lec.sections))
+    for s, body in zip(lec.sections, bodies):
+        if body:
+            s.body_markdown = body
+    return lec
+
+
+def _deepen(plan: dict, chapter: dict, lec: Lecture, sec: LectureSection, chars: int) -> str:
+    system = (
+        "당신은 대학 강의 교수이자 교재 저자이다. 강의 교재의 한 섹션 본문을 마크다운으로 쓴다.\n"
+        f"- 분량: 약 {chars}자 이상. 요약하지 말고 교재처럼 충분히 풀어 쓴다.\n"
+        "- 구성: 왜 필요한가 → 개념 설명(정의, 직관적 비유) → 단계별 예시(코드/수식은 한 줄씩 해설) "
+        "→ 흔한 실수와 오개념 → 확인 질문 2~3개 → '✍️ 직접 해보기' 실습 과제(단계와 기대 결과 포함).\n"
+        "- 섹션 제목(## 수준)은 쓰지 말고 ### 이하 소제목만 쓴다. 다른 섹션 내용과 겹치지 않게 한다.\n"
+        "- 학습자 배경에 맞춰 아는 것은 짧게, 모르는 것은 자세히. 한국어로 쓴다."
+    )
+    user = json.dumps({
+        "학습자_배경": plan["background"],
+        "챕터": chapter["title"],
+        "전체_섹션_목차": [s.title for s in lec.sections],
+        "이번_섹션": sec.title,
+        "초안": sec.body_markdown,
+        "챕터_실습": chapter.get("practice", ""),
+    }, ensure_ascii=False)
+    try:
+        return model.invoke([("system", system), ("user", user)]).content
+    except Exception:  # noqa: BLE001  실패하면 초안을 그대로 둔다
+        return ""
 
 
 def lecture_plain_text(lec: dict) -> str:
@@ -146,7 +181,8 @@ def generate_quiz(plan: dict, chapter: dict, lecture_text: str,
     system = (
         f"당신은 출제 위원이다. 객관식(4지선다) 정확히 {N_MCQ}개, 주관식 정확히 {N_SHORT}개를 "
         "출제한다.\n- 강의 자료와 챕터의 완료 기준에서 벗어나지 않는다.\n"
-        "- 객관식 정답 위치(answer_index)를 고르게 분산하고, 오답 보기는 그럴듯한 오개념으로 만든다.\n"
+        "- 오답 보기는 그럴듯한 오개념으로 만든다. 보기 순서는 나중에 섞이므로 해설에서 "
+        "'1번', '보기 A' 같은 위치 번호로 보기를 가리키지 말고 내용으로 언급한다.\n"
         "- 주관식은 서술·적용형으로, 모범 답안과 채점 기준을 함께 작성한다.\n"
         "- 아래 '약점'이 있으면 문제의 절반 이상을 그 개념 위주로 새롭게 출제한다.\n"
         "- '이전 문제'와 같거나 거의 같은 문제는 내지 않는다."
@@ -161,13 +197,22 @@ def generate_quiz(plan: dict, chapter: dict, lecture_text: str,
     for _ in range(3):
         quiz = _structured(Quiz, system, user)
         if len(quiz.multiple_choice) == N_MCQ and len(quiz.short_answer) == N_SHORT:
-            return quiz
+            return shuffle_choices(quiz)
     # 개수가 어긋나면 잘라서라도 맞춘다(부족하면 실패)
     if len(quiz.multiple_choice) >= N_MCQ and len(quiz.short_answer) >= N_SHORT:
         quiz.multiple_choice = quiz.multiple_choice[:N_MCQ]
         quiz.short_answer = quiz.short_answer[:N_SHORT]
-        return quiz
+        return shuffle_choices(quiz)
     raise ValueError("퀴즈 문항 수가 맞지 않습니다. 다시 시도해 주세요.")
+
+
+def shuffle_choices(quiz: Quiz) -> Quiz:
+    """LLM은 정답 위치를 패턴으로 내므로(1,2,3,4 반복 등) 보기 순서를 코드에서 섞는다."""
+    for q in quiz.multiple_choice:
+        right = q.choices[q.answer_index]
+        random.shuffle(q.choices)
+        q.answer_index = q.choices.index(right)
+    return quiz
 
 
 # ------------------------------------------------------------------ 채점

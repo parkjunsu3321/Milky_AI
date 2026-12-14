@@ -40,12 +40,17 @@ function planetImage(c, stage, selected) {
     ice: `<ellipse cx="100" cy="52" rx="30" ry="10" fill="#ffffff" opacity=".75" clip-path="url(#c)"/><circle cx="100" cy="100" r="62" fill="none" stroke="${lt}" stroke-opacity=".35" stroke-width="6"/>`,
   }[model];
   const halo = selected ? '<circle cx="100" cy="100" r="96" fill="none" stroke="#fff" stroke-width="3" stroke-dasharray="6 6"/>' : '';
+  // 정복한 행성: 꼭대기에 깃발을 꽂고 오른쪽 아래에 체크 배지
+  const conquered = c.status === 'completed'
+    ? `<line x1="100" y1="46" x2="100" y2="4" stroke="#fff" stroke-width="4" stroke-linecap="round"/><path d="M102 6 L140 16 L102 27 Z" fill="#ffd166"/>
+<circle cx="152" cy="150" r="24" fill="#1fb985" stroke="#0b0d24" stroke-width="5"/><path d="M140 150 L149 159 L165 141" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>`
+    : '';
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
 <defs><radialGradient id="g" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="${lt}"/><stop offset=".5" stop-color="${base}"/><stop offset="1" stop-color="${dk}"/></radialGradient>
 <radialGradient id="a" r="50%"><stop offset=".55" stop-color="${base}" stop-opacity=".45"/><stop offset="1" stop-color="${base}" stop-opacity="0"/></radialGradient>
 <clipPath id="c"><circle cx="100" cy="100" r="56"/></clipPath></defs>
 ${c.status === 'locked' ? '' : '<circle cx="100" cy="100" r="80" fill="url(#a)"/>'}${halo}
-${model === 'ringed' ? ringBack : ''}<circle cx="100" cy="100" r="56" fill="url(#g)"/>${extra}${model === 'ringed' ? ringFront : ''}</svg>`;
+${model === 'ringed' ? ringBack : ''}<circle cx="100" cy="100" r="56" fill="url(#g)"/>${extra}${model === 'ringed' ? ringFront : ''}${conquered}</svg>`;
   return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
 }
 
@@ -272,10 +277,11 @@ async function showProject(pid, selectId) {
   const nodes = new vis.DataSet(plan.chapters.map((c, i) => ({
     id: c.id, shape: 'image', image: planetImage(c, stage[c.id], false),
     size: 34 + c.difficulty * 10, // 난이도가 높을수록 큰 행성
-    label: `<b>${esc(planetOf(c))}</b>\n${i + 1}. ${esc(c.title)}` + (c.attempts ? ` · 최고 ${Math.round(c.best_ratio * 100)}%` : ''),
+    label: `<b>${c.status === 'completed' ? '🚩 ' : ''}${esc(planetOf(c))}</b>\n${i + 1}. ${esc(c.title)}`
+      + (c.status === 'completed' ? ' · 정복 완료' : c.attempts ? ` · 최고 ${Math.round(c.best_ratio * 100)}%` : ''),
     widthConstraint: { maximum: 210 },
     font: { multi: 'html', face, size: 12, color: c.status === 'locked' ? '#77759a' : '#b9b6dc', strokeWidth: 0, background: 'rgba(12,13,38,.85)',
-      bold: { face, size: 16, color: c.status === 'locked' ? '#8f8db5' : '#ffffff' } },
+      bold: { face, size: 16, color: c.status === 'locked' ? '#8f8db5' : c.status === 'completed' ? INK.completed : '#ffffff' } },
   })));
   const edges = new vis.DataSet(plan.chapters.flatMap((c) =>
     c.prerequisites.map((p) => ({ from: p, to: c.id, arrows: 'to' }))));
