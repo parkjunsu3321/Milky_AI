@@ -395,36 +395,71 @@ async function quizTab(body, pid, c, view) {
   };
 
   function renderQuiz(q) {
-    const mcqAns = new Array(q.multiple_choice.length).fill(null);
+    const nM = q.multiple_choice.length;
+    const items = [...q.multiple_choice.map((m) => ({ kind: 'mcq', ...m })),
+      ...q.short_answer.map((s) => ({ kind: 'short', ...s }))];
+    const mcqAns = new Array(nM).fill(null);
     const shortAns = q.short_answer.map(() => '');
-    fill(pane, 
-      h('h2', {}, `${c.title} 테스트`),
-      h('p', { class: 'muted' }, `객관식 ${q.multiple_choice.length}문항(각 1점) + 주관식 ${q.short_answer.length}문항(각 2점) · 통과 ${Math.round(view.pass_ratio * 100)}%`),
-      q.multiple_choice.map((m, i) => h('div', { class: 'q' },
-        h('h4', {}, `${i + 1}. ${m.question}`),
-        m.choices.map((ch, j) => h('label', { class: 'choice' },
-          h('input', { type: 'radio', name: 'm' + i, onchange: () => { mcqAns[i] = j; } }), ' ', ch)))),
-      h('h3', {}, '주관식'),
-      q.short_answer.map((s, i) => h('div', { class: 'q' },
-        h('h4', {}, `${q.multiple_choice.length + i + 1}. ${s.question}`),
-        h('textarea', { oninput: (e) => { shortAns[i] = e.target.value; } }))),
-      h('button', { class: 'primary', onclick: async () => {
-        const blank = mcqAns.filter((a) => a == null).length;
-        if (blank && !confirm(`객관식 ${blank}문항이 비어 있습니다. 제출할까요?`)) return;
-        try {
-          const r = await waitJob(() => api(base + '/grade', { method: 'POST',
-            body: { quiz_id: q.id, mcq: mcqAns, short: shortAns } }), '채점하고 약점을 분석하는 중입니다');
-          renderResult(r);
-        } catch (e) { fail(e); }
-      } }, '제출하고 채점받기'));
-    pane.scrollTop = 0;
+    let idx = 0;
+
+    const submit = async () => {
+      const blank = mcqAns.filter((a) => a == null).length + shortAns.filter((a) => !a.trim()).length;
+      if (blank && !confirm(`답하지 않은 문항이 ${blank}개 있습니다. 제출할까요?`)) return;
+      try {
+        const r = await waitJob(() => api(base + '/grade', { method: 'POST',
+          body: { quiz_id: q.id, mcq: mcqAns, short: shortAns } }), '채점하고 약점을 분석하는 중입니다');
+        renderResult(r);
+      } catch (e) { fail(e); }
+    };
+
+    const answered = (i) => (i < nM ? mcqAns[i] != null : shortAns[i - nM].trim() !== '');
+
+    function show() {
+      const it = items[idx];
+      const last = idx === items.length - 1;
+      let input;
+      if (it.kind === 'mcq') {
+        input = it.choices.map((ch, j) => h('label', { class: 'choice' },
+          h('input', { type: 'radio', name: 'm' + idx, checked: mcqAns[idx] === j,
+            onchange: () => { mcqAns[idx] = j; nav(); } }), ' ', ch));
+      } else {
+        input = h('textarea', { oninput: (e) => { shortAns[idx - nM] = e.target.value; nav(); } });
+        input.value = shortAns[idx - nM];
+      }
+      const navBox = h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;margin:12px 0' });
+      function nav() {
+        fill(navBox, items.map((_, i) => h('button', {
+          style: `min-width:36px;padding:4px 8px;${i === idx ? 'outline:2px solid var(--ok);' : ''}${answered(i) ? 'opacity:1' : 'opacity:.5'}`,
+          title: answered(i) ? '답함' : '안 답함',
+          onclick: () => { idx = i; show(); } }, String(i + 1))));
+      }
+      nav();
+      fill(pane,
+        h('h2', {}, `${c.title} 테스트`),
+        h('p', { class: 'muted' }, `객관식 ${nM}문항(각 1점) + 주관식 ${q.short_answer.length}문항(각 2점) · 통과 ${Math.round(view.pass_ratio * 100)}%`),
+        navBox,
+        h('div', { class: 'q' },
+          h('div', { class: 'muted' }, `${idx + 1} / ${items.length} · ${it.kind === 'mcq' ? '객관식' : '주관식'}`),
+          h('h4', {}, `${idx + 1}. ${it.question}`),
+          input),
+        h('div', { style: 'display:flex;gap:10px;margin-top:12px' },
+          h('button', { disabled: idx === 0, onclick: () => { idx--; show(); } }, '← 이전'),
+          last ? h('button', { class: 'primary', onclick: submit }, '제출하고 채점받기')
+            : h('button', { class: 'primary', onclick: () => { idx++; show(); } }, '다음 →')));
+      pane.scrollTop = 0;
+      if (it.kind === 'short') input.focus();
+    }
+    show();
   }
 
-  function renderResult(r) {
+  function renderResult(r, fromHistory = false) {
     const pct = Math.round(r.ratio * 100);
     const fb = r.feedback;
     const next = view.plan.chapters.filter((x) => x.prerequisites.includes(c.id));
     fill(pane, 
+      fromHistory && h('div', { style: 'display:flex;gap:10px;align-items:center;margin-bottom:12px' },
+        h('button', { onclick: renderHistory }, '← 시험 기록'),
+        h('span', { class: 'muted' }, fmtTime(r.time))),
       h('div', { class: 'card' },
         h('div', { class: 'score', style: `color:${r.passed ? 'var(--ok)' : 'var(--bad)'}` }, `${r.score} / ${r.max_score} (${pct}%)`),
         h('b', {}, r.passed ? '🎉 통과! 이 챕터를 완료했습니다.' : `아직 통과 기준(${Math.round(view.pass_ratio * 100)}%)에 못 미쳤어요.`),
@@ -437,9 +472,10 @@ async function quizTab(body, pid, c, view) {
       fb.next_steps.length ? h('div', {}, h('h3', {}, '다음 단계'), h('ul', {}, fb.next_steps.map((s) => h('li', {}, s)))) : null,
       h('div', { style: 'display:flex;gap:10px;margin:16px 0;flex-wrap:wrap' },
         h('button', { onclick: () => showLearn(pid, c.id, 'lecture') }, '📖 강의 복습'),
+        h('button', { onclick: renderHistory }, '📜 시험 기록'),
         h('button', { class: r.passed ? '' : 'primary', onclick: generate },
           fb.weaknesses.length ? '🔁 약점 기반 새 문제 풀기' : '🔁 새 문제 풀기'),
-        r.passed && h('button', { class: 'primary', onclick: () => showProject(pid, next[0]?.id || c.id) },
+        r.passed && !fromHistory && h('button', { class: 'primary', onclick: () => showProject(pid, next[0]?.id || c.id) },
           next.length ? '다음 챕터로 →' : '그래프로 돌아가기')),
       h('h3', {}, '문항별 결과'),
       r.mcq.map((m) => h('div', { class: 'q' },
@@ -454,6 +490,28 @@ async function quizTab(body, pid, c, view) {
     pane.scrollTop = 0;
   }
 
+  const fmtTime = (t) => new Date(t * 1000).toLocaleString('ko-KR',
+    { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+
+  async function renderHistory() {
+    let list = [];
+    try { list = await api(base + '/results'); } catch (e) { return fail(e); }
+    fill(pane,
+      h('h2', {}, `${c.title} 시험 기록`),
+      h('div', { style: 'display:flex;gap:10px;margin-bottom:16px' },
+        h('button', { onclick: () => showLearn(pid, c.id, 'quiz') }, '← 테스트로'),
+        h('button', { class: 'primary', onclick: generate }, '새 문제 풀기')),
+      list.length ? list.map((r, i) => {
+        const wrong = r.mcq.filter((m) => !m.correct).length
+          + r.short.filter((s) => s.score < 2).length;
+        return h('div', { class: 'q', style: 'cursor:pointer', onclick: () => renderResult(r, true) },
+          h('h4', {}, `${list.length - i}회차 · ${r.passed ? '✅ 통과' : '❌ 미통과'} · ${r.score} / ${r.max_score} (${Math.round(r.ratio * 100)}%)`),
+          h('div', { class: 'muted' }, `${fmtTime(r.time)} · 틀리거나 감점된 문항 ${wrong}개`
+            + (r.feedback.weaknesses.length ? ' · 약점: ' + r.feedback.weaknesses.map((w) => w.concept).join(', ') : '')));
+      }) : h('p', { class: 'muted' }, '아직 저장된 시험 기록이 없습니다. 테스트를 채점받으면 여기에 남습니다.'));
+    pane.scrollTop = 0;
+  }
+
   // 진행 중인 퀴즈가 있으면 이어서, 없으면 시작 화면
   let existing = null;
   try { existing = await api(base + '/quiz'); } catch (_) {}
@@ -462,7 +520,8 @@ async function quizTab(body, pid, c, view) {
     h('p', {}, '강의를 충분히 읽었다면 테스트를 시작하세요. 틀린 문제를 분석해 부족한 부분을 알려드립니다.'),
     h('div', { style: 'display:flex;gap:10px' },
       h('button', { class: 'primary', onclick: generate }, c.attempts ? '약점 기반 새 문제 생성' : '테스트 시작'),
-      existing && h('button', { onclick: () => renderQuiz(existing) }, '직전 문제 이어 풀기')));
+      existing && h('button', { onclick: () => renderQuiz(existing) }, '직전 문제 이어 풀기'),
+      h('button', { onclick: renderHistory }, '📜 시험 기록')));
 }
 
 showHome().catch(fail);

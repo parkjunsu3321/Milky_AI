@@ -266,9 +266,26 @@ def grade(pid: str, cid: str, body: Submission):
         cp["best_ratio"] = max(cp["best_ratio"], ratio)
         cp["weaknesses"] = fb["weaknesses"]
         store.save_progress(pid, progress)
+
+        # 시험 기록: 채점 결과 전체(문항·내 답·해설·피드백)를 시도마다 남긴다
+        history = store.read_json(results_path(pid, cid), [])
+        history.append({"id": uuid.uuid4().hex[:8], "quiz_id": quiz["id"],
+                        "time": time.time(), **result})
+        store.write_json(results_path(pid, cid), history)
         return result
 
     return {"job": run_job(work)}
+
+
+def results_path(pid: str, cid: str) -> Path:
+    store._safe(cid)
+    return store.project_dir(pid) / f"results_{cid}.json"
+
+
+@app.get("/api/projects/{pid}/chapters/{cid}/results")
+def quiz_results(pid: str, cid: str):
+    """이 챕터의 시험 기록 (최신순)."""
+    return list(reversed(store.read_json(results_path(pid, cid), [])))
 
 
 # ------------------------------------------------------------------ 정적 파일
