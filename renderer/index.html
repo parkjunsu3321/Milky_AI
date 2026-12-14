@@ -7,6 +7,25 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<aside id="sidebar">
+  <div class="brand"><span class="logo">🪐</span>학습 탐사대</div>
+  <nav>
+    <button id="nav-home" class="nav on"><span>🛰️</span>관제 센터</button>
+    <button id="nav-new" class="nav"><span>🚀</span>새 탐사</button>
+  </nav>
+  <svg class="planet" viewBox="0 0 210 200" aria-hidden="true">
+    <defs>
+      <radialGradient id="pg" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#ffd7b0"/><stop offset=".45" stop-color="#ff7d9c"/><stop offset="1" stop-color="#5b3fd6"/></radialGradient>
+      <radialGradient id="glow" r="50%"><stop offset="0" stop-color="#ff7d9c" stop-opacity=".35"/><stop offset="1" stop-color="#ff7d9c" stop-opacity="0"/></radialGradient>
+    </defs>
+    <circle cx="105" cy="100" r="95" fill="url(#glow)"/>
+    <ellipse cx="105" cy="100" rx="88" ry="20" fill="none" stroke="#b3a8ff" stroke-opacity=".35" stroke-width="5" transform="rotate(-18 105 100)"/>
+    <circle cx="105" cy="100" r="48" fill="url(#pg)"/>
+    <path d="M 17 100 A 88 20 0 0 0 193 100" fill="none" stroke="#d8d2ff" stroke-opacity=".75" stroke-width="5" transform="rotate(-18 105 100)"/>
+    <circle cx="170" cy="30" r="7" fill="#7fb4ff"/><circle cx="30" cy="40" r="1.5" fill="#fff"/><circle cx="60" cy="170" r="1.2" fill="#fff"/><circle cx="185" cy="160" r="1.6" fill="#cfe8ff"/>
+  </svg>
+  <div class="side-foot">강의 · 튜터 · 퀴즈</div>
+</aside>
 <div id="app"></div>
 <div id="overlay" hidden><div class="spinner"></div><div id="overlay-msg"></div><div id="overlay-sub"></div></div>
 <script src="/vendor/vis/vis-network.min.js"></script>

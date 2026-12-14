@@ -1,7 +1,9 @@
 'use strict';
 const $app = document.getElementById('app');
-const COLORS = { locked: '#aab0bf', available: '#4f6df5', in_progress: '#e9a30c', completed: '#22a06b' };
-const LABELS = { locked: '잠김', available: '시작 가능', in_progress: '학습 중', completed: '완료' };
+// 챕터 = 행성. COLORS: 배지 바탕(반투명), INK: 행성·글자 색
+const COLORS = { locked: 'rgba(160,158,190,.16)', available: 'rgba(124,108,255,.22)', in_progress: 'rgba(255,159,90,.2)', completed: 'rgba(58,209,160,.2)' };
+const INK = { locked: '#6f6d92', available: '#8f80ff', in_progress: '#ff9f5a', completed: '#3ad1a0' };
+const LABELS = { locked: '미개척', available: '착륙 가능', in_progress: '탐사 중', completed: '정복 완료' };
 let network = null;
 
 // ---------------------------------------------------------------- 유틸
@@ -64,36 +66,86 @@ async function showHome() {
   if (network) { network.destroy(); network = null; }
   const projects = await api('/projects');
   const noKeys = new URLSearchParams(location.search).has('nokeys');
-  const bg = h('textarea', { placeholder: '예) 파이썬 기초 문법은 알고, 통계는 대학 교양 수준. 딥러닝은 처음.' });
-  const goal = h('textarea', { placeholder: '예) 3개월 안에 트랜스포머를 직접 구현하고 논문을 읽을 수 있게 되기' });
+  setNav('home');
+  const done = projects.reduce((n, p) => n + p.completed, 0);
+  const total = projects.reduce((n, p) => n + p.chapters, 0);
+  const recent = projects.find((p) => p.completed < p.chapters) || projects[0];
+  const hour = new Date().getHours();
+  const hello = hour < 12 ? '좋은 아침이에요' : hour < 18 ? '좋은 오후예요' : '좋은 저녁이에요';
+  const pct = total ? Math.round((done / total) * 100) : 0;
+  const stat = (emoji, tint, title, num, sub, onclick) =>
+    h('div', { class: 'stat' + (onclick ? ' clickable' : ''), onclick },
+      h('div', { class: 'chip', style: `background:var(${tint})` }, emoji),
+      h('div', {}, h('div', { class: 'num' }, num), h('b', {}, title), h('div', { class: 'muted' }, sub)));
+
+  $app.replaceChildren(h('div', { class: 'dash' },
+    h('div', { class: 'dash-main' },
+      h('section', { class: 'hero' },
+        h('div', {},
+          h('span', { class: 'hero-tag' }, '🛰️ 오늘의 탐사 일지'),
+          h('h1', {}, `${hello}, 탐사 대원님!`),
+          h('p', {}, recent ? `"${recent.title}" 탐사를 이어서 해 볼까요?` : '출발 지점과 목적지만 정하면 AI가 행성 항로를 그려 드려요.'),
+          h('button', { class: 'hero-btn', onclick: recent ? () => showProject(recent.id) : showNew },
+            recent ? '탐사 재개 →' : '새 탐사 출발 →')),
+        h('div', { class: 'ring', style: `--p:${pct}` }, h('div', {}, h('b', {}, `${pct}%`), h('small', {}, '탐사 진도')))),
+      noKeys && h('div', { class: 'warnbox' }, '.env에 OPENAI_API_KEY / TAVILY_API_KEY가 설정되지 않았습니다.'),
+      h('div', { class: 'stats' },
+        stat('🪐', '--plum-tint', '탐사 미션', projects.length, '개설된 항로', null),
+        stat('🌍', '--green-tint', '정복한 행성', `${done}/${total}`, total ? `${pct}% 정복` : '출발 전', null),
+        stat('🚀', '--orange-tint', '다음 목적지', recent ? `${recent.completed}/${recent.chapters}` : '—',
+          recent ? recent.title : '새 탐사를 시작해 보세요',
+          recent ? () => showProject(recent.id) : showNew)),
+      h('h2', { class: 'sec-title' }, '🗺️ 탐사 미션 목록'),
+      projects.length ? h('table', { class: 'table' },
+        h('thead', {}, h('tr', {}, h('th', {}, '미션'), h('th', {}, '목적지'), h('th', {}, '행성'), h('th', {}, '정복률'))),
+        h('tbody', {}, projects.map((p) => h('tr', { onclick: () => showProject(p.id) },
+          h('td', {}, h('b', {}, p.title)), h('td', { class: 'goal' }, p.goal),
+          h('td', {}, `${p.completed} / ${p.chapters}`),
+          h('td', {}, h('div', { class: 'bar' }, h('i', { style: `width:${(p.completed / p.chapters) * 100}%` })))))))
+        : h('p', { class: 'muted' }, '아직 탐사 미션이 없습니다. 왼쪽 메뉴의 "새 탐사"에서 출발해 보세요.'))));
+}
+
+// ---------------------------------------------------------------- 새 학습
+function showNew() {
+  if (network) { network.destroy(); network = null; }
+  setNav('new');
+  const bg = h('textarea', { rows: 5, placeholder: '예) 파이썬 기초 문법은 알고, 통계는 대학 교양 수준. 딥러닝은 처음.' });
+  const goal = h('textarea', { rows: 5, placeholder: '예) 3개월 안에 트랜스포머를 직접 구현하고 논문을 읽을 수 있게 되기' });
   const create = h('button', { class: 'primary', onclick: async () => {
     try {
       const r = await waitJob(
         () => api('/projects', { method: 'POST', body: { background: bg.value, goal: goal.value } }),
-        '커리큘럼을 설계하는 중입니다', '지식 분석 → 챕터 설계 → 자료 검색 → 검토 (수 분 걸릴 수 있어요)');
+        '탐사 항로를 설계하는 중입니다', '출발 지점 정찰 → 행성 배치 → 보급품 탐색 → 최종 점검 (수 분 걸릴 수 있어요)');
       showProject(r.id);
     } catch (e) { fail(e); }
-  } }, '커리큘럼 만들기');
+  } }, '🚀 항로 설계하기');
 
-  $app.replaceChildren(h('div', { class: 'home' },
-    h('h1', {}, '🎓 AI 학습 플래너'),
-    noKeys && h('div', { class: 'warnbox' }, '.env에 OPENAI_API_KEY / TAVILY_API_KEY가 설정되지 않았습니다.'),
-    h('div', { class: 'card' },
-      h('h3', {}, '새 학습 시작'),
-      h('label', {}, '현재 배경 지식'), bg,
-      h('label', {}, '최종 학습 목표'), goal,
-      h('div', { style: 'margin-top:14px' }, create)),
-    h('h3', {}, '내 학습 프로젝트'),
-    projects.length ? h('div', { class: 'grid' }, projects.map((p) =>
-      h('div', { class: 'card proj', onclick: () => showProject(p.id) },
-        h('b', {}, p.title), h('div', { class: 'muted' }, p.goal),
-        h('div', { class: 'bar' }, h('i', { style: `width:${(p.completed / p.chapters) * 100}%` })),
-        h('div', { class: 'muted' }, `${p.completed} / ${p.chapters} 챕터 완료`))))
-      : h('p', { class: 'muted' }, '아직 프로젝트가 없습니다.')));
+  $app.replaceChildren(h('div', { class: 'dash' },
+    h('div', { class: 'dash-main' },
+      h('h1', { class: 'page-title' }, '새 탐사 출발'),
+      h('p', { class: 'muted page-sub' }, '지금 있는 곳(아는 것)과 가고 싶은 곳(목표)을 적으면 AI가 행성(챕터)을 잇는 탐사 항로를 그려 드려요.'),
+      h('div', { class: 'new-grid' },
+        h('div', { class: 'card new-form' },
+          h('label', {}, '🛰️ 출발 지점 · 현재 배경 지식'), bg,
+          h('label', {}, '🎯 목적지 · 최종 학습 목표'), goal,
+          create),
+        h('div', { class: 'card' },
+          h('h3', {}, '항로는 이렇게 설계돼요'),
+          h('ul', { class: 'timeline' }, [['1', '지식 분석', '출발 지점 정찰'], ['2', '챕터 설계', '행성 배치'], ['3', '자료 검색', '보급품 탐색'], ['4', '커리큘럼 검토', '항로 최종 점검']]
+            .map(([st, tag, name]) => h('li', {}, h('span', { class: 'step' }, st), h('div', { class: 'ev' }, h('small', {}, tag), h('b', {}, name))))))))));
+  bg.focus();
 }
+
+function setNav(on) {
+  document.getElementById('nav-home').classList.toggle('on', on === 'home');
+  document.getElementById('nav-new').classList.toggle('on', on === 'new');
+}
+document.getElementById('nav-home').addEventListener('click', () => showHome());
+document.getElementById('nav-new').addEventListener('click', () => showNew());
 
 // ---------------------------------------------------------------- 프로젝트(그래프)
 async function showProject(pid, selectId) {
+  setNav(null);
   let view;
   try { view = await api('/projects/' + pid); } catch (e) { return fail(e); }
   const plan = view.plan;
@@ -101,42 +153,46 @@ async function showProject(pid, selectId) {
   const side = h('div', { class: 'side' });
 
   $app.replaceChildren(
-    h('div', { class: 'topbar' }, h('button', { onclick: showHome }, '← 목록'),
+    h('div', { class: 'topbar' }, h('button', { onclick: showHome }, '← 관제 센터'),
       h('h1', {}, plan.title)),
     h('div', { class: 'legend' }, Object.entries(LABELS).map(([k, v]) =>
-      h('span', {}, h('i', { style: `background:${COLORS[k]}` }), v)),
-      h('span', {}, `통과 기준 ${Math.round(view.pass_ratio * 100)}%`)),
+      h('span', {}, h('i', { style: `background:${INK[k]}` }), v)),
+      h('span', {}, `정복 기준: 퀴즈 ${Math.round(view.pass_ratio * 100)}%`)),
     h('div', { class: 'proj-view' }, graph, side));
 
   const byId = Object.fromEntries(plan.chapters.map((c) => [c.id, c]));
   const nodes = new vis.DataSet(plan.chapters.map((c, i) => ({
     id: c.id, label: `${i + 1}. ${c.title}\n난이도 ${c.difficulty} · ${c.estimated_hours}h` +
       (c.attempts ? `\n최고 ${Math.round(c.best_ratio * 100)}%` : ''),
-    shape: 'box', margin: 12, widthConstraint: { maximum: 220 },
-    color: { background: COLORS[c.status], border: COLORS[c.status] },
-    font: { color: '#fff', size: 14 },
+    shape: 'dot', size: 14 + c.difficulty * 4, widthConstraint: { maximum: 200 },
+    color: { background: INK[c.status], border: 'rgba(255,255,255,.35)',
+      highlight: { background: INK[c.status], border: '#ffffff' },
+      hover: { background: INK[c.status], border: '#ffffff' } },
+    borderWidth: 2, borderWidthSelected: 4,
+    shadow: { enabled: c.status !== 'locked', color: INK[c.status], size: 26, x: 0, y: 0 },
+    font: { color: c.status === 'locked' ? '#8f8db5' : '#ecebff', size: 13, face: '"Segoe UI", "Malgun Gothic", sans-serif', strokeWidth: 0, background: 'rgba(12,13,38,.9)' },
   })));
   const edges = new vis.DataSet(plan.chapters.flatMap((c) =>
     c.prerequisites.map((p) => ({ from: p, to: c.id, arrows: 'to' }))));
   network = new vis.Network(graph, { nodes, edges }, {
-    layout: { hierarchical: { direction: 'UD', sortMethod: 'directed', levelSeparation: 130, nodeSpacing: 240 } },
+    layout: { hierarchical: { direction: 'UD', sortMethod: 'directed', levelSeparation: 165, nodeSpacing: 240 } },
     physics: false, interaction: { hover: true },
-    edges: { color: { color: '#8a93a8' }, smooth: { type: 'cubicBezier' } },
+    edges: { color: { color: 'rgba(169,159,255,.4)', hover: '#a99fff', highlight: '#ffffff' }, width: 1.6, dashes: [5, 7], smooth: { type: 'cubicBezier' } },
   });
 
   const select = (id) => {
     const c = byId[id];
     side.replaceChildren(
-      h('span', { class: 'badge', style: `background:${COLORS[c.status]}` }, LABELS[c.status]),
+      h('span', { class: 'badge', style: `background:${COLORS[c.status]};color:${INK[c.status]}` }, '● ' + LABELS[c.status]),
       h('h2', {}, c.title), h('p', {}, c.description),
       h('p', { class: 'muted' }, `난이도 ${c.difficulty}/5 · 약 ${c.estimated_hours}시간` +
         (c.attempts ? ` · 시도 ${c.attempts}회 · 최고 ${Math.round(c.best_ratio * 100)}%` : '')),
-      c.prerequisites.length ? h('p', {}, '선행: ', c.prerequisites.map((p) => byId[p]?.title).join(', ')) : h('p', { class: 'muted' }, '시작 노드'),
+      c.prerequisites.length ? h('p', {}, '🛸 경유 행성: ', c.prerequisites.map((p) => byId[p]?.title).join(', ')) : h('p', { class: 'muted' }, '🛸 첫 번째 착륙지'),
       h('h4', {}, '세부 목차'), h('ul', {}, c.sections.map((s) => h('li', {}, s.title))),
       h('h4', {}, '완료 기준'), h('ul', {}, c.completion_criteria.map((s) => h('li', {}, s))),
       h('button', { class: 'primary', disabled: c.status === 'locked',
         onclick: () => showLearn(pid, c.id) },
-        c.status === 'locked' ? '선행 챕터를 먼저 완료하세요' : c.attempts ? '이어서 학습' : '학습 시작'));
+        c.status === 'locked' ? '경유 행성을 먼저 정복하세요' : c.attempts ? '🚀 탐사 이어가기' : '🚀 착륙해서 학습 시작'));
   };
   network.on('click', (p) => { if (p.nodes[0]) select(p.nodes[0]); });
   const first = selectId || plan.chapters.find((c) => c.status !== 'completed' && c.status !== 'locked')?.id || plan.chapters[0].id;
@@ -145,6 +201,7 @@ async function showProject(pid, selectId) {
 
 // ---------------------------------------------------------------- 학습 화면
 async function showLearn(pid, cid, tab = 'lecture') {
+  setNav(null);
   if (network) { network.destroy(); network = null; }
   let view;
   try { view = await api('/projects/' + pid); } catch (e) { return fail(e); }
