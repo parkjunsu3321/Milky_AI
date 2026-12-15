@@ -73,7 +73,7 @@ MAX_WEAK = 8  # 누적 약점 최대 개수(최근 것 우선)
 
 
 def update_mastery(cp: dict, items: list[tuple[str, bool]], new_weak: list[dict]) -> None:
-    """채점 결과를 개념별 숙달 기록에 쌓고 약점을 누적한다 (doc/논문_근거_수정계획.md 4번).
+    """채점 결과를 개념별 숙달 기록에 쌓고 약점을 누적한다 (docs/논문_근거_수정계획.md 4번).
 
     items: (개념, 맞았나) 목록. 이번 퀴즈에서 모두 맞힌 개념의 약점은 지우고,
     새 약점은 같은 개념이면 덮어쓰고 아니면 앞에 붙인다.

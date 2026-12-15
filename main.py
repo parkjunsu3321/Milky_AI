@@ -78,7 +78,7 @@ class Chapter(BaseModel):
 
 
 class Skill(BaseModel):
-    """학습자 역량 한 칸 (EduPlanner Skill-Tree, doc/논문_근거_수정계획.md 5번)."""
+    """학습자 역량 한 칸 (EduPlanner Skill-Tree, docs/논문_근거_수정계획.md 5번)."""
     name: str = Field(description="목표에 필요한 역량 이름(짧게)")
     level: int = Field(ge=1, le=5, description="현재 수준 1(처음)~5(능숙). 배경 지식에 근거가 없으면 1")
     evidence: str = Field(description="이 수준으로 본 근거(배경 지식의 어느 내용)")

@@ -54,7 +54,7 @@ EVAL_MODEL=...     # 선택, 강의 섹션 평가용 모델(없으면 MODEL)
 VERIFY_MODEL=...   # 선택, 퀴즈 문항 검증용 모델(없으면 MODEL)
 ```
 
-논문 근거로 넣은 기능(강의 평가·재작성, 문항 검증, 보충 강의, 숙달 기록, 튜터 힌트)과 그 근거는 `doc/논문_근거_수정계획.md`, 구현 설명은 `doc/수정_방법.html`에 있습니다. 저장된 결과로 효과 표를 만들려면 `python eval_report.py --data <데이터 폴더>`(결과: `doc/평가_결과.md`), LLM 없이 도는 검사는 `python tests/test_core.py`입니다.
+논문 근거로 넣은 기능(강의 평가·재작성, 문항 검증, 보충 강의, 숙달 기록, 튜터 힌트)과 그 근거는 `docs/논문_근거_수정계획.md`, 구현 설명은 `docs/수정_방법.html`에 있습니다. 저장된 결과로 효과 표를 만들려면 `python eval_report.py --data <데이터 폴더>`(결과: `docs/평가_결과.md`), LLM 없이 도는 검사는 `python tests/test_core.py`입니다.
 
 ## 실행
 

@@ -1,8 +1,8 @@
-"""저장된 결과로 효과 측정 표를 만든다 (#8, doc/수정_방법.html). LLM을 부르지 않는다.
+"""저장된 결과로 효과 측정 표를 만든다 (#8, docs/수정_방법.html). LLM을 부르지 않는다.
 
 python eval_report.py                       # ./data
 python eval_report.py --data <userData>/data
-→ doc/평가_결과.md
+→ docs/평가_결과.md
 """
 import argparse
 import json
@@ -71,6 +71,6 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", type=Path, default=ROOT / "data")
     args = ap.parse_args()
-    out = ROOT / "doc" / "평가_결과.md"
+    out = ROOT / "docs" / "평가_결과.md"
     out.write_text(report(args.data), encoding="utf-8")
     print(out)
