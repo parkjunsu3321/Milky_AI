@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>논문 근거 수정 — 어떻게 고치나</title>
+<meta name="claude:search" content="학습 플래너 앱을 두 교육용 LLM 에이전트 논문에 근거해 고치는 설계 문서. 항목 8개마다 근거 위치, 지금과 바꾼 뒤 비교, 흐름도, 코드 모양을 적었다. 표와 카드로 된 한 장짜리 구현 계획서이다.">
+<style>:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}</style>
+<style>
+:root{color-scheme:light dark;--fg:#1f2430;--bg:#fff;--mut:#5b6170;--line:#d9dce3;--box:#f4f6fa;--acc:#2456d6;--ok:#1d7a46;--warn:#a35a00}
+@media(prefers-color-scheme:dark){:root{--fg:#e6e8ee;--bg:#14161c;--mut:#9aa1b0;--line:#2c313c;--box:#1c2029;--acc:#8ab4ff;--ok:#6fd39a;--warn:#f0b35a}}
+*{box-sizing:border-box}
+body{font-family:-apple-system,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;line-height:1.7;color:var(--fg);background:var(--bg);margin:0}
+main{max-width:980px;margin:0 auto;padding:36px 28px 90px}
+h1{font-size:1.8rem;margin:0 0 .3rem}h2{margin-top:2.6rem;padding-top:1rem;border-top:1px solid var(--line)}
+h3{margin:1.4rem 0 .4rem;font-size:1.05rem}
+.sub{color:var(--mut);margin:0 0 1.4rem}
+table{border-collapse:collapse;width:100%;margin:.8rem 0;font-size:.94rem}
+th,td{border:1px solid var(--line);padding:7px 10px;vertical-align:top;text-align:left}th{background:var(--box)}
+code{background:var(--box);padding:1px 5px;border-radius:5px;font-size:.9em}
+pre{background:var(--box);padding:12px 14px;border-radius:10px;overflow:auto;font-size:.86rem;line-height:1.55}
+.card{border:1px solid var(--line);border-radius:14px;padding:6px 22px 16px;margin:1.4rem 0}
+.tag{display:inline-block;font-size:.78rem;padding:1px 9px;border-radius:999px;border:1px solid var(--line);color:var(--mut);margin-right:4px}
+.tag.p1{border-color:var(--acc);color:var(--acc)}
+.flow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:.8rem 0}
+.flow span{border:1px solid var(--line);background:var(--box);border-radius:8px;padding:4px 10px;font-size:.88rem}
+.flow b{color:var(--mut);font-weight:400}
+.flow span.new{border-color:var(--acc);color:var(--acc)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:760px){.two{grid-template-columns:1fr}}
+.two>div{background:var(--box);border-radius:10px;padding:4px 14px 10px;min-width:0}
+.two h4{margin:.6rem 0 .2rem;font-size:.9rem;color:var(--mut)}
+.note{border-left:3px solid var(--warn);padding:4px 12px;margin:1rem 0;color:var(--fg);background:var(--box);border-radius:0 8px 8px 0}
+.done{border-left-color:var(--ok)}
+ul{padding-left:1.2rem}li{margin:.15rem 0}
+nav a{color:var(--acc);text-decoration:none;margin-right:10px;font-size:.92rem}
+</style>
+</head>
+<body><main>
+
+<h1>논문 근거 수정 — 어떻게 고치나</h1>
+<p class="sub">langchain_deepagent · 2026-12-15 · 근거 문서: <code>doc/논문_근거_수정계획.md</code> · 상태: <b>반영 완료 (2026-12-15)</b> — 아래 「0.」은 반영 전 기록</p>
+
+<nav><a href="#now">이미 들어간 변경</a><a href="#order">순서</a><a href="#i2">2</a><a href="#i4">4</a><a href="#i1">1</a><a href="#i3">3</a><a href="#i5">5</a><a href="#i6">6</a><a href="#i7">7</a><a href="#i8">8</a><a href="#check">확인 방법</a></nav>
+
+<h2 id="now">0. 이미 들어간 변경 (멈추기 전)</h2>
+<div class="note">「반영 ㄱㄱ」 뒤 멈추라고 하시기 전까지 두 파일이 바뀌었습니다. 커밋은 하지 않았고, <code>git checkout -- main.py backend/store.py</code>로 되돌릴 수 있습니다. 아래 설계대로 가면 그대로 씁니다.</div>
+<table>
+<tr><th>파일</th><th>바뀐 내용</th><th>항목</th></tr>
+<tr><td><code>main.py</code></td><td><code>Skill</code>(역량 이름 · 수준 1~5 · 근거) 모델 추가, <code>StudyGraph.skills</code> 필드(기본값 빈 목록) 추가, knowledge-analyzer와 플래너 프롬프트에 「역량 4~6개 수준 매기기」 한 줄씩 추가</td><td>5</td></tr>
+<tr><td><code>backend/store.py</code></td><td><code>update_mastery</code> · <code>mastery_summary</code> · <code>mistake_stats</code> · <code>learner_profile</code> 함수 4개 추가. 아직 어디서도 부르지 않음</td><td>4 · 5 · 6</td></tr>
+</table>
+
+<h2 id="order">진행 순서와 바뀌는 파일</h2>
+<p>바꾸는 양 대비 효과가 큰 순서입니다. 5·6번은 4번 기록이 있어야 의미가 있습니다.</p>
+<table>
+<tr><th>순서</th><th>#</th><th>내용</th><th>파일 · 함수</th><th>LLM 호출 증가</th></tr>
+<tr><td>1</td><td>2</td><td>퀴즈 문항 자체 검증</td><td><code>llm_tasks.generate_quiz</code> + 새 <code>_verify_mcq</code></td><td>퀴즈당 +1</td></tr>
+<tr><td>2</td><td>4</td><td>약점 · 숙달 기록 누적</td><td><code>store.update_mastery</code>, <code>server.grade</code></td><td>없음</td></tr>
+<tr><td>3</td><td>1</td><td>강의 평가 · 재작성 루프</td><td><code>llm_tasks.generate_lecture</code> + 새 <code>_evaluate</code></td><td>섹션당 +1~4</td></tr>
+<tr><td>4</td><td>3</td><td>퀴즈 결과로 보충 강의</td><td>새 <code>llm_tasks.write_supplement</code>, <code>server.grade</code>, <code>lecture_html.render</code></td><td>미통과 시 약점당 +2</td></tr>
+<tr><td>5</td><td>5</td><td>학습자 역량 구조화</td><td><code>main.py</code>(완료), <code>store.learner_profile</code></td><td>없음</td></tr>
+<tr><td>6</td><td>6</td><td>흔한 실수를 실제 오답으로</td><td><code>llm_tasks._deepen</code>, <code>store.mistake_stats</code></td><td>없음</td></tr>
+<tr><td>7</td><td>7</td><td>튜터 힌트 우선 · 근거 표시</td><td><code>llm_tasks.tutor_reply</code></td><td>없음</td></tr>
+<tr><td>8</td><td>8</td><td>효과 측정 표</td><td>새 <code>eval_report.py</code></td><td>없음</td></tr>
+</table>
+
+<!-- ============================================================ 2 -->
+<div class="card" id="i2">
+<h2 style="border:0;margin-top:.6rem;padding-top:0">#2 퀴즈 문항 자체 검증 <span class="tag p1">먼저</span></h2>
+<p><span class="tag">근거</span> 서베이 §5.2 Directions (i) 자기 수정 튜터 (13789쪽) · §3.2 두 에이전트 생성·검토 (13786쪽)</p>
+<div class="flow"><span>출제 (객관식 14개 = 10 + 여유 4)</span><b>→</b><span class="new">풀이 호출: 정답 모르고 풀기</span><b>→</b><span class="new">정답 표시와 다르거나 「모호」면 버림</span><b>→</b><span>남은 것 중 10개</span><b>→</b><span>보기 섞기</span></div>
+<div class="two">
+<div><h4>지금</h4><ul><li>LLM이 낸 객관식 10개를 그대로 냄</li><li>정답 표시가 틀리거나 정답이 둘인 문항이 학습자에게 감</li></ul></div>
+<div><h4>바꾼 뒤</h4><ul><li>여유분을 더 내고, 다른 호출이 정답 없이 풀어 맞는 것만 남김</li><li>10개가 안 되면 최대 3번까지 다시 내서 모자란 만큼 채움</li><li>3번 뒤에도 모자라면 지금처럼 오류를 냄</li></ul></div>
+</div>
+<pre>class Solved(BaseModel): index: int; answer_index: int; ambiguous: bool
+def _verify_mcq(lecture_text, mcqs) -&gt; list[MCQ]:
+    # 문항·보기만 넘김(정답·해설 제외) → 풀이 결과와 answer_index 비교
+    return [q for q, s in zip(mcqs, solved) if not s.ambiguous and s.answer_index == q.answer_index]</pre>
+<p><b>주의</b>: 풀이 호출도 같은 모델이라 같은 실수를 할 수 있습니다. 다른 모델(<code>VERIFY_MODEL</code> 환경 변수)로 바꿀 수 있게 둡니다.</p>
+</div>
+
+<!-- ============================================================ 4 -->
+<div class="card" id="i4">
+<h2 style="border:0;margin-top:.6rem;padding-top:0">#4 약점 · 숙달 기록 누적 <span class="tag p1">먼저</span></h2>
+<p><span class="tag">근거</span> 서베이 §2 Memory (13783쪽) · §4.1 학습자 프로필 (13787쪽) · §4.2 지식 추적 (13787~13788쪽)</p>
+<div class="two">
+<div><h4>지금 (<code>server.grade</code>)</h4><pre>cp["weaknesses"] = fb["weaknesses"]   # 매번 덮어씀</pre></div>
+<div><h4>바꾼 뒤</h4><pre>items = [(r["concept"], r["correct"]) for r in mcq] + \
+        [(r["concept"], r["score"] == SHORT_MAX) for r in short]
+store.update_mastery(cp, items, fb["weaknesses"])</pre></div>
+</div>
+<p><code>progress.json</code>의 챕터 기록에 <code>mastery</code>가 생깁니다.</p>
+<pre>"mastery": { "재귀 종료 조건": {"right": 3, "wrong": 2, "last": true}, ... }
+"weaknesses": [ 최근 약점 우선, 최대 8개 ]</pre>
+<ul>
+<li>이번 퀴즈에서 그 개념을 <b>모두 맞히면</b> 약점 목록에서 지웁니다.</li>
+<li>같은 개념의 새 약점은 덮어쓰고, 다른 개념은 앞에 붙입니다.</li>
+<li>예전 프로젝트는 <code>mastery</code>가 없어도 빈 값으로 시작하므로 그대로 열립니다.</li>
+</ul>
+</div>
+
+<!-- ============================================================ 1 -->
+<div class="card" id="i1">
+<h2 style="border:0;margin-top:.6rem;padding-top:0">#1 강의 평가 · 재작성 루프</h2>
+<p><span class="tag">근거</span> EduPlanner §III-C·D, Alg. 1·2, 식 1~3, Fig. 3 Step #2·#3, §IV-A·B (4~8쪽)</p>
+<div class="flow"><span>섹션 본문 작성 (<code>_deepen</code>)</span><b>→</b><span class="new">평가 (5기준 · 1~10점 · 장단점)</span><b>→</b><span class="new">평균 8점 미만이면 단점 넣어 다시 쓰기</span><b>→</b><span class="new">재평가 (최대 2번)</span><b>→</b><span>점수 가장 높은 판 저장</span></div>
+<table>
+<tr><th>기준 (CIDDP)</th><th>평가 질문</th></tr>
+<tr><td>명확성</td><td>불필요한 내용 없이 목표가 분명한가</td></tr>
+<tr><td>완결성</td><td>개념 설명과 예시가 빠짐없이 짝을 이루는가</td></tr>
+<tr><td>깊이</td><td>개념 사이 관계와 이유까지 다루는가</td></tr>
+<tr><td>실용성</td><td>예시·실습이 실제 문제 풀이에 쓸 만한가</td></tr>
+<tr><td>적합성</td><td>학습자의 역량 수준·약점에 맞는가</td></tr>
+</table>
+<pre>class SectionScore(BaseModel):
+    clarity: int; integrity: int; depth: int; practicality: int; pertinence: int  # 1~10
+    advantages: list[str]; disadvantages: list[str]
+
+LECTURE_PASS = 8.0   # 평균 기준
+MAX_REVISE = 2       # 섹션당 재작성 최대 횟수</pre>
+<ul>
+<li>평가 프롬프트는 EduPlanner §IV-B처럼 「길이·겉모양으로 점수 주지 말고 기준별로 따로」를 넣습니다.</li>
+<li>섹션마다 <code>quality = {"rounds": [7.2, 8.4], "final": 8.4, "disadvantages": [...]}</code>를 강의 JSON에 남깁니다. #8 측정에 씁니다.</li>
+<li>평가가 실패하면 루프를 건너뛰고 지금처럼 첫 판을 씁니다. 강의 생성이 멈추지 않습니다.</li>
+</ul>
+<div class="note">논문은 평가자 온도 0, 작성자 1.0을 씁니다. 지금 모델은 <code>reasoning_effort</code>를 쓰는 추론 모델이라 온도를 못 바꿀 수 있어, 평가자도 같은 모델로 둡니다. 다른 평가 모델을 쓰려면 <code>EVAL_MODEL</code> 환경 변수로 바꿀 수 있게 합니다.</div>
+<p><b>비용</b>: 섹션 5개 강의면 평가 5번 + 미달 섹션 재작성·재평가. 최악은 섹션당 5번(작성 1 + 평가 3 + 재작성 2) → 강의 생성 시간이 지금의 2~3배까지 늘 수 있습니다.</p>
+</div>
+
+<!-- ============================================================ 3 -->
+<div class="card" id="i3">
+<h2 style="border:0;margin-top:.6rem;padding-top:0">#3 퀴즈 결과로 보충 강의</h2>
+<p><span class="tag">근거</span> EduPlanner 초록 「Intelligent Optimization」, 식 1 (1·6쪽) · 서베이 §3.3 마지막 문단 (13786쪽), §4.1 (13787쪽)</p>
+<div class="flow"><span>채점</span><b>→</b><span>통과?</span><b>→ 아니오 →</b><span class="new">별도 백그라운드 작업</span><b>→</b><span class="new">약점 개념마다 보충 섹션 1개 (최대 3개)</span><b>→</b><span class="new">#1 평가 루프 1번</span><b>→</b><span>강의 HTML 맨 위 「🔁 보충 강의」에 추가</span></div>
+<ul>
+<li>채점 응답은 지금처럼 바로 돌아옵니다. 보충 강의는 뒤에서 따로 만들고, 결과에 <code>supplement_job</code> ID를 넣어 둡니다.</li>
+<li>보충 섹션에는 실제로 틀린 문항, 고른 오답, 약점 설명을 넣어 「왜 틀렸는지 → 다시 설명 → 비슷한 예제 → 확인 질문」 순서로 씁니다.</li>
+<li>강의 JSON에 <code>supplements: [{"concept", "attempt", "time", "title", "body_markdown", "quality"}]</code>로 쌓고, 같은 개념이면 새 것으로 바꿉니다.</li>
+<li>화면 쪽은 강의를 다시 열면 보입니다. 완료 알림은 이번 범위에서 뺍니다.</li>
+</ul>
+</div>
+
+<!-- ============================================================ 5 -->
+<div class="card" id="i5">
+<h2 style="border:0;margin-top:.6rem;padding-top:0">#5 학습자 역량 구조화</h2>
+<p><span class="tag">근거</span> EduPlanner §III-B, Fig. 3 Step #1, Fig. 4 (3~5쪽) · 서베이 §4.1 (13787쪽)</p>
+<p>계획을 만들 때 knowledge-analyzer가 역량 4~6개에 수준 1~5를 매겨 <code>plan.json</code>의 <code>skills</code>에 남깁니다(이미 반영). 강의·퀴즈·튜터에는 자유 글 배경 대신 아래 묶음을 넘깁니다.</p>
+<pre>learner_profile(plan, cp) = {
+  "배경": "...",                       # 지금처럼
+  "역량_수준": [{"name": "파이썬 문법", "level": 3, "evidence": "..."}, ...],   # #5
+  "개념_숙달": [{"개념": "...", "정답률": 0.4, "최근": "틀림"}, ...],          # #4
+  "누적_약점": ["...", ...]                                                    # #4
+}</pre>
+<ul>
+<li>역량 수준(정적)은 계획 때 한 번 정하고, 퀴즈로 바뀌는 쪽은 개념 숙달(#4)이 맡습니다. 역량 수준 자체를 퀴즈로 다시 매기는 것은 개념과 역량을 잇는 표가 필요해서 이번 범위에서 뺍니다.</li>
+<li>예전 프로젝트는 <code>skills</code>가 없어 빈 목록으로 갑니다. 지금처럼 배경 글만으로 동작합니다.</li>
+</ul>
+</div>
+
+<!-- ============================================================ 6 -->
+<div class="card" id="i6">
+<h2 style="border:0;margin-top:.6rem;padding-top:0">#6 흔한 실수를 실제 오답으로</h2>
+<p><span class="tag">근거</span> EduPlanner §III-E, Alg. 3, Fig. 3 Step #4 (4·7쪽) · 서베이 §4.3 (13788쪽)</p>
+<p><code>results_{챕터}.json</code>(시험 기록)에서 개념별 오답률과 대표 오답을 뽑아 <code>_deepen</code>에 넘깁니다.</p>
+<pre>mistake_stats(history) = [
+  {"개념": "재귀 종료 조건", "오답률": 0.6, "푼_횟수": 5,
+   "대표_오답": [{"문제": "...", "고른_오답": "...", "정답": "..."}]}, ...  # 오답률 높은 순 8개
+]</pre>
+<ul>
+<li>프롬프트: 「흔한 실수와 오개념」 칸에 실제 오답 데이터가 있으면 그것부터 쓰고 「(이 챕터 학습자 60%가 틀림)」처럼 비율을 적습니다.</li>
+<li>기록이 없는 첫 강의는 지금처럼 짐작으로 씁니다. 그래서 효과는 <b>강의를 다시 만들 때(<code>?force=true</code>)와 보충 강의(#3)</b>에서 납니다.</li>
+</ul>
+</div>
+
+<!-- ============================================================ 7 -->
+<div class="card" id="i7">
+<h2 style="border:0;margin-top:.6rem;padding-top:0">#7 튜터 힌트 우선 · 근거 표시</h2>
+<p><span class="tag">근거</span> 서베이 §5.2 과의존 (13789쪽), Directions (iii) · §2 Explainability (13784쪽)</p>
+<table>
+<tr><th>질문 종류</th><th>지금</th><th>바꾼 뒤</th></tr>
+<tr><td>퀴즈·실습 정답을 묻는 질문</td><td>설명과 함께 답을 줌</td><td>힌트 1단계만 → 학습자가 「더」라고 하면 다음 단계 → 세 번째에 풀이</td></tr>
+<tr><td>개념 질문</td><td>설명</td><td>설명 + 끝에 「근거: 강의 ‘섹션 제목’」 한 줄</td></tr>
+<tr><td>강의에 없는 내용</td><td>「일반 지식」이라고 밝힘</td><td>「강의에 없음 — 일반 지식」으로 맨 앞에 밝힘</td></tr>
+</table>
+<p>학습자 묶음(#5)을 시스템 프롬프트에 넣어, 누적 약점과 관련된 질문이면 그 점을 짚게 합니다.</p>
+</div>
+
+<!-- ============================================================ 8 -->
+<div class="card" id="i8">
+<h2 style="border:0;margin-top:.6rem;padding-top:0">#8 효과 측정 표</h2>
+<p><span class="tag">근거</span> EduPlanner §IV-B Fig. 5 (8쪽) · 서베이 §5.3 Directions (13789쪽)</p>
+<p>LLM을 다시 부르지 않고, 저장된 결과만 모아 표를 만듭니다.</p>
+<pre>python eval_report.py            # data/projects 전체
+python eval_report.py --data &lt;Electron userData&gt;/data
+→ doc/평가_결과.md</pre>
+<table>
+<tr><th>표</th><th>열</th><th>어디서</th></tr>
+<tr><td>강의 품질</td><td>챕터 · 섹션 수 · 첫 판 평균 → 최종 평균 · 다시 쓴 섹션 수 · 기준별 평균</td><td>강의 JSON의 <code>quality.rounds</code> (#1)</td></tr>
+<tr><td>퀴즈 성과</td><td>챕터 · 시도 횟수 · 첫 시도 점수 → 최고 점수 · 통과까지 걸린 시도 · 보충 강의 수</td><td><code>progress.json</code>, <code>results_*.json</code></td></tr>
+<tr><td>문항 검증</td><td>낸 문항 수 · 버린 문항 수(정답 불일치 / 모호)</td><td>퀴즈 JSON의 <code>verify</code> 기록 (#2)</td></tr>
+</table>
+<p>대회 발표용으로는 주제 3~5개로 계획 → 강의 → 퀴즈 2~3회를 돌린 뒤 이 표를 쓰면 됩니다.</p>
+</div>
+
+<h2 id="check">확인 방법</h2>
+<table>
+<tr><th>단계</th><th>무엇을</th><th>통과 기준</th></tr>
+<tr><td>자체 검사</td><td><code>python -m py_compile</code> 전 파일, <code>node --check renderer/app.js</code></td><td>오류 없음</td></tr>
+<tr><td>LLM 없이 도는 검사</td><td><code>tests/test_store.py</code> 하나: <code>update_mastery</code>(맞히면 약점 지워짐·최대 8개), <code>mistake_stats</code>(오답률 순서), <code>_verify_mcq</code>의 걸러 내기(풀이 결과를 가짜로 넣음)</td><td>assert 통과</td></tr>
+<tr><td>실제 실행</td><td>작은 주제 1개로 계획 → 강의 → 퀴즈 → 일부러 틀리게 제출</td><td>강의 JSON에 <code>quality</code>, 퀴즈 JSON에 <code>verify</code>, 진도에 <code>mastery</code>, 강의 HTML에 보충 강의가 생김</td></tr>
+<tr><td>예전 프로젝트</td><td>기존 <code>data/</code> 프로젝트 열기 · 퀴즈 · 채점</td><td>오류 없이 열림 (새 필드는 빈 값)</td></tr>
+</table>
+<div class="note">실제 실행에는 <code>.env</code>의 OpenAI · Tavily 키가 필요하고 비용이 듭니다. 이 단계는 직접 돌리시거나, 하라고 하시면 제가 돌립니다.</div>
+
+<h2>이번에 빼는 것</h2>
+<ul>
+<li>역량 수준(#5)을 퀴즈 결과로 다시 매기기 — 개념과 역량을 잇는 표가 필요합니다.</li>
+<li>보충 강의 완료 알림 등 화면 변경 — 강의를 다시 열면 보입니다.</li>
+<li>평가자 온도 0 고정 — 추론 모델이라 안 될 수 있어 <code>EVAL_MODEL</code>로 대신합니다.</li>
+</ul>
+
+</main></body></html>

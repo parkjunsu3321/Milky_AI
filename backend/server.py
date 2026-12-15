@@ -80,6 +80,12 @@ def lecture_files(pid: str, cid: str) -> tuple[Path, Path]:
     return d / f"lecture_{cid}.json", d / f"lecture_{cid}.html"
 
 
+def learner_of(pid: str, plan: dict, cid: str) -> dict:
+    """학습자 역량(#5) + 개념 숙달·누적 약점(#4)."""
+    cp = store.load_progress(pid)["chapters"].get(cid)
+    return store.learner_profile(plan, cp)
+
+
 # ------------------------------------------------------------------ 프로젝트
 class NewProject(BaseModel):
     background: str
@@ -139,7 +145,8 @@ def make_lecture(pid: str, cid: str, force: bool = False):
     def work():
         if hpath.exists() and not force:
             return {"cached": True}
-        lec = tasks.generate_lecture(plan, chapter).model_dump()
+        mistakes = store.mistake_stats(store.read_json(results_path(pid, cid), []))  # #6
+        lec = tasks.generate_lecture(plan, chapter, learner_of(pid, plan, cid), mistakes).model_dump()
         store.write_json(jpath, lec)
         hpath.write_text(render(lec), encoding="utf-8")
         return {"cached": False}
@@ -170,7 +177,8 @@ def chat(pid: str, cid: str, body: Chat):
     text = tasks.lecture_plain_text(lec) if lec else chapter["description"]
 
     def work():
-        return {"reply": tasks.tutor_reply(plan, chapter, text, body.history, body.message)}
+        return {"reply": tasks.tutor_reply(plan, chapter, text, body.history, body.message,
+                                           learner_of(pid, plan, cid))}
 
     return {"job": run_job(work)}
 
@@ -201,9 +209,13 @@ def make_quiz(pid: str, cid: str):
     cp = store.chapter_progress(progress, cid)
     prev = [q for a in cp["attempts"] for q in a.get("questions", [])]
 
+    learner = store.learner_profile(plan, cp)
+
     def work():
-        quiz = tasks.generate_quiz(plan, chapter, text, cp["weaknesses"], prev).model_dump()
+        q, verify = tasks.generate_quiz(plan, chapter, text, cp["weaknesses"], prev, learner)
+        quiz = q.model_dump()
         quiz["id"] = uuid.uuid4().hex[:8]
+        quiz["verify"] = verify  # #2 검증 기록 (#8 측정용)
         store.write_json(quiz_path(pid, cid), quiz)
         return sanitize(quiz)
 
@@ -264,7 +276,10 @@ def grade(pid: str, cid: str, body: Submission):
             "weaknesses": fb["weaknesses"],
         })
         cp["best_ratio"] = max(cp["best_ratio"], ratio)
-        cp["weaknesses"] = fb["weaknesses"]
+        # #4 덮어쓰지 않고 개념별 숙달·약점을 누적
+        items = ([(r["concept"], r["correct"]) for r in mcq]
+                 + [(r["concept"], r["score"] == tasks.SHORT_MAX) for r in short])
+        store.update_mastery(cp, items, fb["weaknesses"])
         store.save_progress(pid, progress)
 
         # 시험 기록: 채점 결과 전체(문항·내 답·해설·피드백)를 시도마다 남긴다
@@ -272,9 +287,42 @@ def grade(pid: str, cid: str, body: Submission):
         history.append({"id": uuid.uuid4().hex[:8], "quiz_id": quiz["id"],
                         "time": time.time(), **result})
         store.write_json(results_path(pid, cid), history)
+
+        # #3 통과 못 하면 보충 강의를 뒤에서 따로 만든다(채점 응답은 바로 돌려줌)
+        if not result["passed"] and fb["weaknesses"]:
+            wrong = ([r for r in mcq if not r["correct"]]
+                     + [r for r in short if r["score"] < tasks.SHORT_MAX])
+            result["supplement_job"] = run_job(
+                lambda: make_supplements(pid, plan, chapter, fb["weaknesses"], wrong, len(cp["attempts"])))
         return result
 
     return {"job": run_job(work)}
+
+
+MAX_SUPPLEMENTS = 6
+
+
+def make_supplements(pid: str, plan: dict, chapter: dict, weaknesses: list[dict],
+                     wrong: list[dict], attempt: int) -> dict:
+    """약점마다 보충 섹션을 써서 강의 맨 위에 붙인다. 같은 개념이면 새 것으로 바꾼다."""
+    cid = chapter["id"]
+    jpath, hpath = lecture_files(pid, cid)
+    if not store.read_json(jpath):
+        return {"skipped": "강의 없음"}
+    learner = learner_of(pid, plan, cid)
+    mistakes = store.mistake_stats(store.read_json(results_path(pid, cid), []))
+    new = []
+    for w in weaknesses[:3]:
+        s = tasks.write_supplement(plan, chapter, learner, w, wrong, mistakes)
+        if s["body_markdown"]:
+            new.append({**s, "attempt": attempt, "time": time.time()})
+    lec = store.read_json(jpath)  # 쓰는 동안 강의가 바뀌었을 수 있어 다시 읽는다
+    done = {s["concept"] for s in new}
+    lec["supplements"] = (new + [s for s in lec.get("supplements", [])
+                                 if s["concept"] not in done])[:MAX_SUPPLEMENTS]
+    store.write_json(jpath, lec)
+    hpath.write_text(render(lec), encoding="utf-8")
+    return {"added": len(new)}
 
 
 def results_path(pid: str, cid: str) -> Path:

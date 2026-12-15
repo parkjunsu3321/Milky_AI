@@ -77,6 +77,13 @@ class Chapter(BaseModel):
     completion_criteria: list[str]
 
 
+class Skill(BaseModel):
+    """학습자 역량 한 칸 (EduPlanner Skill-Tree, doc/논문_근거_수정계획.md 5번)."""
+    name: str = Field(description="목표에 필요한 역량 이름(짧게)")
+    level: int = Field(ge=1, le=5, description="현재 수준 1(처음)~5(능숙). 배경 지식에 근거가 없으면 1")
+    evidence: str = Field(description="이 수준으로 본 근거(배경 지식의 어느 내용)")
+
+
 class StudyGraph(BaseModel):
     title: str
     background: str
@@ -84,6 +91,7 @@ class StudyGraph(BaseModel):
 
     known_knowledge: list[str]
     missing_knowledge: list[str]
+    skills: list[Skill] = Field(default_factory=list, description="목표에 필요한 역량 4~6개와 현재 수준")
 
     chapters: list[Chapter]
 
@@ -149,6 +157,8 @@ knowledge_analyzer = {
 3. 부족한 지식과 기술을 도출한다.
 4. 필요한 선행 지식을 파악한다.
 5. 불필요한 학습은 제외한다.
+6. 목표에 필요한 역량 4~6개를 뽑아 각각 현재 수준을
+   1(처음)~5(능숙)로 매기고 근거를 적는다.
 
 사용자가 언급하지 않은 지식을
 이미 알고 있다고 가정하지 않는다.
@@ -318,6 +328,7 @@ planner = create_deep_agent(
 - 학습 자료 URL은 검색 결과에서만 가져온다.
 - 학습 자료마다 구체적인 공부 방법을 작성한다.
 - 학습 자료가 부족하면 임의로 생성하지 않는다.
+- skills에는 knowledge-analyzer가 매긴 역량별 수준(1~5)과 근거를 넣는다.
 - 사용자의 입력 언어에 맞춰 작성한다.
 """
 )

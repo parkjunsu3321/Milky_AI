@@ -22,6 +22,7 @@ table{border-collapse:collapse;margin:1rem 0}th,td{border:1px solid #8885;paddin
 .box{background:#eef3ff;border-radius:12px;padding:14px 20px;margin:1.6rem 0}
 .box h3{margin:.2rem 0 .5rem}a{color:#2456d6}
 .ref small{opacity:.7}
+.sup h2{margin-top:.4rem;padding-top:0;border:0}
 """
 
 
@@ -44,10 +45,16 @@ def render(lec: dict) -> str:
         for r in lec["references"]
     )
     refs_box = f'<div class="box"><h3>📚 참고 서적·강의</h3><ul>{refs}</ul></div>' if refs else ""
+    # 퀴즈 결과로 만든 보충 강의(#3)는 맨 위에 둔다
+    sups = "".join(
+        f'<section><h3>{e(s["title"])}</h3>{_md(s["body_markdown"])}</section>'
+        for s in lec.get("supplements", [])
+    )
+    sup_box = f'<div class="box sup"><h2>🔁 보충 강의 (퀴즈 결과 반영)</h2>{sups}</div>' if sups else ""
     return (
         f'<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8">'
         f'<title>{e(lec["title"])}</title><style>{CSS}</style></head><body>'
         f'<h1>{e(lec["title"])}</h1><p class="overview">{e(lec["overview"])}</p>'
-        f'{secs}<div class="box"><h3>✅ 핵심 정리</h3><ul>{take}</ul></div>{refs_box}'
+        f'{sup_box}{secs}<div class="box"><h3>✅ 핵심 정리</h3><ul>{take}</ul></div>{refs_box}'
         f'</body></html>'
     )

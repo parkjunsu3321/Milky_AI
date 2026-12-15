@@ -69,6 +69,66 @@ def chapter_progress(progress: dict, cid: str) -> dict:
     )
 
 
+MAX_WEAK = 8  # 누적 약점 최대 개수(최근 것 우선)
+
+
+def update_mastery(cp: dict, items: list[tuple[str, bool]], new_weak: list[dict]) -> None:
+    """채점 결과를 개념별 숙달 기록에 쌓고 약점을 누적한다 (doc/논문_근거_수정계획.md 4번).
+
+    items: (개념, 맞았나) 목록. 이번 퀴즈에서 모두 맞힌 개념의 약점은 지우고,
+    새 약점은 같은 개념이면 덮어쓰고 아니면 앞에 붙인다.
+    """
+    m = cp.setdefault("mastery", {})
+    seen: dict[str, bool] = {}
+    for concept, ok in items:
+        s = m.setdefault(concept, {"right": 0, "wrong": 0, "last": None})
+        s["right" if ok else "wrong"] += 1
+        seen[concept] = seen.get(concept, True) and ok
+    for c, ok in seen.items():
+        m[c]["last"] = ok
+    cleared = {c for c, ok in seen.items() if ok}
+    fresh = {w["concept"] for w in new_weak}
+    kept = [w for w in cp.get("weaknesses", []) if w["concept"] not in cleared | fresh]
+    cp["weaknesses"] = (new_weak + kept)[:MAX_WEAK]
+
+
+def mastery_summary(cp: dict) -> list[dict]:
+    """프롬프트에 넣을 개념별 숙달 요약 (정답률 낮은 순)."""
+    rows = [
+        {"개념": c, "정답률": round(s["right"] / max(1, s["right"] + s["wrong"]), 2),
+         "푼_횟수": s["right"] + s["wrong"], "최근": "맞음" if s["last"] else "틀림"}
+        for c, s in cp.get("mastery", {}).items()
+    ]
+    return sorted(rows, key=lambda r: r["정답률"])[:15]
+
+
+def mistake_stats(history: list[dict], top: int = 8) -> list[dict]:
+    """시험 기록에서 개념별 실제 오답률과 대표 오답을 뽑는다 (6번 · EduPlanner Alg. 3의 실수 DB)."""
+    by: dict[str, dict] = {}
+    for h in history:
+        for r in h.get("mcq", []):
+            s = by.setdefault(r["concept"], {"total": 0, "wrong": 0, "examples": []})
+            s["total"] += 1
+            if not r["correct"]:
+                s["wrong"] += 1
+                if r.get("chosen") is not None and len(s["examples"]) < 2:
+                    s["examples"].append({"문제": r["question"], "고른_오답": r["choices"][r["chosen"]],
+                                          "정답": r["choices"][r["answer_index"]]})
+    rows = [{"개념": c, "오답률": round(s["wrong"] / s["total"], 2), "푼_횟수": s["total"],
+             "대표_오답": s["examples"]} for c, s in by.items() if s["wrong"]]
+    return sorted(rows, key=lambda r: -r["오답률"])[:top]
+
+
+def learner_profile(plan: dict, cp: dict | None) -> dict:
+    """강의·퀴즈·튜터에 넘길 학습자 상태 (5번 역량 + 4번 숙달·약점)."""
+    return {
+        "배경": plan["background"],
+        "역량_수준": plan.get("skills", []),
+        "개념_숙달": mastery_summary(cp or {}),
+        "누적_약점": [w["concept"] for w in (cp or {}).get("weaknesses", [])],
+    }
+
+
 def chapter_status(plan: dict, progress: dict) -> dict[str, str]:
     """locked / available / in_progress / completed"""
     done = {
