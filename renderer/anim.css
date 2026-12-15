@@ -1,0 +1,326 @@
+.route-scene,
+.survey-scene,
+.anim-landing {
+  inset: 0;
+  isolation: isolate;
+  color: var(--ink, #ecebff);
+  font-family: var(--font, "Segoe UI", "Malgun Gothic", sans-serif);
+}
+
+.route-scene::before,
+.survey-scene::before,
+.anim-landing::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle at 25px 42px, #fcfaff 0 .7px, transparent 1.6px),
+    radial-gradient(circle at 118px 89px, #b7b0ff 0 .6px, transparent 1.4px),
+    radial-gradient(circle at 64px 108px, #d5eaff 0 1px, transparent 2px),
+    radial-gradient(circle at 208px 29px, #fcfaff 0 .5px, transparent 1.5px);
+  background-size: 153px 127px, 182px 139px, 229px 213px, 277px 181px;
+  opacity: .42;
+}
+
+.route-scene,
+.survey-scene {
+  position: absolute;
+  display: flex;
+  overflow: auto;
+  background: radial-gradient(ellipse at 50% 38%, #26205266, transparent 58%),
+    color-mix(in srgb, var(--bg, #090a1f) 88%, transparent);
+  text-align: center;
+}
+
+.route-scene.route-fixed,
+.survey-scene {
+  position: fixed;
+  z-index: 1000;
+  backdrop-filter: blur(6px);
+}
+
+.route-layout,
+.survey-layout {
+  box-sizing: border-box;
+  width: min(100%, 760px);
+  margin: auto;
+  padding: 12px clamp(12px, 4vw, 32px) 20px;
+  overflow-wrap: anywhere;
+}
+
+.route-map,
+.survey-map {
+  display: block;
+  width: 100%;
+  height: min(48vh, 348px);
+  margin: 0 auto 10px;
+}
+
+.route-map { color: var(--plum, #8f80ff); }
+
+.route-grid { opacity: .32; }
+
+.route-sweep {
+  transform-origin: 320px 160px;
+  animation: route-scan 5s linear infinite;
+}
+
+.route-trace { animation: route-trace-fade 10s linear infinite; }
+
+.route-line { color: var(--plum-ink, #b3a8ff); }
+
+.route-reveal {
+  stroke-dasharray: 1;
+  animation: route-draw 10s linear infinite;
+}
+
+.route-planet {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: route-pop 10s infinite;
+  animation-timing-function: linear(0 0%, 0 var(--route-pop), 1 calc(var(--route-pop) + 5%), 1 100%);
+}
+
+.route-ship {
+  filter: drop-shadow(0 0 5px #b3a8ff);
+  animation: route-ship-in 10s linear infinite;
+}
+
+.route-stage,
+.survey-stage {
+  color: var(--plum-ink, #b3a8ff);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.route-msg,
+.survey-msg {
+  margin-top: 8px;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.route-sub,
+.route-elapsed,
+.survey-sub,
+.survey-elapsed {
+  color: var(--ink-2, #c4c1ea);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.route-sub, .survey-sub { margin-top: 5px; }
+.route-msg:empty, .route-sub:empty,
+.survey-msg:empty, .survey-sub:empty { display: none; }
+
+.route-elapsed,
+.survey-elapsed {
+  min-height: 1.5em;
+  margin-top: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes route-scan { to { transform: rotate(360deg); } }
+
+@keyframes route-trace-fade {
+  0%, 100% { opacity: 0; }
+  5%, 88% { opacity: 1; }
+}
+
+@keyframes route-draw {
+  0%, 10% { stroke-dashoffset: 1; }
+  78%, 100% { stroke-dashoffset: 0; }
+}
+
+@keyframes route-pop {
+  from { transform: scale(.5); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+@keyframes route-ship-in {
+  0%, 7% { opacity: 0; }
+  12%, 100% { opacity: 1; }
+}
+
+.survey-scene { --survey-planet: var(--plum, #8f80ff); }
+
+.survey-world,
+.survey-orbit { color: var(--survey-planet); }
+
+.survey-world { filter: drop-shadow(0 0 12px color-mix(in srgb, var(--survey-planet) 52%, transparent)); }
+.survey-orbit { opacity: .42; }
+
+.survey-surface-light { stop-color: color-mix(in srgb, var(--survey-planet) 62%, white); }
+.survey-surface-mid { stop-color: var(--survey-planet); }
+.survey-surface-dark { stop-color: color-mix(in srgb, var(--survey-planet) 27%, var(--bg, #090a1f)); }
+
+.survey-probe { animation: survey-hover 5s ease-in-out infinite; }
+
+.survey-scan {
+  transform-origin: 213px 75px;
+  animation: survey-sweep 5s ease-in-out infinite;
+}
+
+.survey-title {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.survey-sample {
+  opacity: 0;
+  animation: survey-transfer 10s var(--survey-delay, 0s) linear infinite;
+}
+
+.survey-entry {
+  animation: survey-write 10s infinite;
+  animation-timing-function: linear(0 0%, 0 var(--survey-write), 1 calc(var(--survey-write) + 4%), 1 91%, 0 100%);
+}
+
+@keyframes survey-hover { 50% { transform: translate(20px, -8px); } }
+
+@keyframes survey-sweep {
+  0%, 100% { transform: rotate(16deg); }
+  50% { transform: rotate(-16deg); }
+}
+
+@keyframes survey-transfer {
+  0% { opacity: 0; }
+  4% { opacity: 1; transform: translate(22px, -21px); }
+  10% { opacity: 1; transform: translate(68px, -47px); }
+  20%, 100% { opacity: 0; transform: translate(143px, -36px); }
+}
+
+@keyframes survey-write {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.anim-landing {
+  --anim-planet: var(--plum, #8f80ff);
+  --anim-touchdown: 68%;
+  position: fixed;
+  z-index: 2147483647;
+  overflow: hidden;
+  cursor: pointer;
+  background: radial-gradient(ellipse at 50% 59%, #2e2359, var(--bg, #090a1f) 70%);
+  animation: anim-landing-fade 2.55s ease both;
+}
+
+.anim-landing-scene {
+  position: absolute;
+  inset: 0;
+  animation: anim-shake 260ms 1.3s ease-out both;
+}
+
+.anim-horizon {
+  position: absolute;
+  top: var(--anim-touchdown);
+  left: -2%;
+  width: 104%;
+  height: 38%;
+  overflow: visible;
+  animation: anim-rise 1.23s cubic-bezier(.16, 1, .3, 1) both;
+}
+
+.anim-surface-light { stop-color: color-mix(in srgb, var(--anim-planet) 72%, white); }
+.anim-surface-mid { stop-color: var(--anim-planet); }
+.anim-surface-dark { stop-color: color-mix(in srgb, var(--anim-planet) 32%, #090a1f); }
+
+.anim-rim {
+  stroke: color-mix(in srgb, var(--anim-planet) 55%, white);
+  filter: drop-shadow(0 0 6px var(--anim-planet));
+}
+
+.anim-craters {
+  fill: #090a1f;
+  fill-opacity: .19;
+  stroke: #fff;
+  stroke-opacity: .22;
+}
+
+.anim-landing-ship {
+  position: absolute;
+  top: var(--anim-touchdown);
+  left: 50%;
+  width: clamp(62px, 11vh, 120px);
+  height: auto;
+  overflow: visible;
+  filter: drop-shadow(0 0 12px #b3a8ff6b);
+  animation: anim-descent 1.3s cubic-bezier(.12, .62, .48, 1) both;
+}
+
+.anim-landing-ship .anim-thruster,
+.anim-landing-ship .anim-flame {
+  transform-box: fill-box;
+  transform-origin: center top;
+}
+
+.anim-landing-ship .anim-thruster { animation: anim-throttle 1.3s ease-out both; }
+.anim-landing-ship .anim-flame { animation: anim-flicker 110ms steps(2, jump-none) 12 alternate; }
+
+.anim-dust {
+  position: absolute;
+  top: var(--anim-touchdown);
+  left: 50%;
+  width: clamp(120px, 27vw, 290px);
+  height: auto;
+  fill: color-mix(in srgb, var(--anim-planet) 28%, #fff6e6);
+  animation: anim-dust-puff 560ms 1.3s ease-out both;
+}
+
+.anim-landing-message {
+  position: absolute;
+  top: 78%;
+  inset-inline: 12px;
+  color: white;
+  text-shadow: 0 2px 8px #090a1f, 0 1px 3px #090a1f;
+  text-align: center;
+  font-size: clamp(19px, 4vw, 34px);
+  font-weight: 800;
+  animation: anim-message-in 340ms 1.47s ease-out both;
+}
+
+@keyframes anim-landing-fade {
+  0%, 100% { opacity: 0; }
+  8%, 84% { opacity: 1; }
+}
+
+@keyframes anim-rise { from { transform: translateY(100%); } }
+
+@keyframes anim-descent {
+  from { transform: translate(-50%, calc(-100% - 72vh)); }
+  to { transform: translate(-50%, -100%); }
+}
+
+@keyframes anim-throttle {
+  0%, 26% { transform: scaleY(1); }
+  85% { transform: scaleY(.28); }
+  100% { transform: scaleY(0); opacity: 0; }
+}
+
+@keyframes anim-flicker { to { transform: scale(.86, .72); opacity: .75; } }
+
+@keyframes anim-shake {
+  18% { transform: translate(-3px, 3px); }
+  42% { transform: translate(2px, -2px); }
+  68% { transform: translate(-1px, 1px); }
+}
+
+@keyframes anim-dust-puff {
+  0% { transform: translate(-50%, -71%) scale(.34, .45); opacity: 0; }
+  22% { opacity: .85; }
+  100% { transform: translate(-50%, -105%) scale(1.46, 1.1); opacity: 0; }
+}
+
+@keyframes anim-message-in {
+  from { transform: translateY(6px); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .route-sweep, .route-trace, .route-reveal, .route-planet { animation: none; }
+  .route-ship { display: none; }
+  .survey-probe, .survey-scan, .survey-sample, .survey-entry { animation: none; }
+}

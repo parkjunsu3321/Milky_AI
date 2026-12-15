@@ -26,6 +26,28 @@ def test_mastery():
     assert store.mastery_summary(cp)[0]["개념"] == "C"  # 정답률 낮은 순
 
 
+def test_delete_project():
+    pid = store.new_project({"chapters": []})
+    store.delete_project(pid)
+    assert not store.project_dir(pid).exists()
+    for bad in (pid, "../x"):  # 없는 프로젝트·잘못된 ID는 거부
+        try:
+            store.delete_project(bad)
+            raise AssertionError(bad)
+        except (FileNotFoundError, ValueError):
+            pass
+
+
+def test_math_and_images():
+    from backend.lecture_html import _md
+    from backend.llm_tasks import keep_known_images
+    out = _md("집합 \\[ \\mathcal{C}=\\{\\text{a},\\text{b}\\} \\] 크기 \\(3 \\times 3\\) `x\\(y\\)`")
+    assert "\\{" in out or "<math" in out        # 백슬래시가 지워지지 않음
+    assert "MATHPH" not in out and "<code>x\\(y\\)</code>" in out  # 코드 안은 그대로
+    body = "![a](https://ok/1.png)\n![b](https://fake/2.png)"
+    assert keep_known_images(body, {"https://ok/1.png"}) == "![a](https://ok/1.png)\n"
+
+
 def test_mistake_stats():
     def r(c, ok, chosen=1):
         return {"concept": c, "correct": ok, "chosen": chosen, "answer_index": 0,
@@ -46,17 +68,27 @@ def test_render_supplements():
 
 def test_keep_verified():
     try:
-        from backend.llm_tasks import MCQ, Solved, keep_verified
+        from backend.llm_tasks import MCQ, Solved, keep_verified, spread_by_difficulty
     except Exception as e:  # noqa: BLE001  의존 패키지가 없으면 건너뜀
         print("skip keep_verified:", type(e).__name__)
         return
-    q = lambda a: MCQ(question=f"q{a}", choices=list("abcd"), answer_index=a,  # noqa: E731
-                      explanation="", concept="c")
-    mcqs = [q(0), q(1), q(2)]
-    kept, st = keep_verified(mcqs, [Solved(index=0, answer_index=0, ambiguous=False),
-                                    Solved(index=1, answer_index=3, ambiguous=False)])
-    assert [k.question for k in kept] == ["q0"]
-    assert st == {"asked": 3, "kept": 1, "mismatch": 1, "ambiguous": 1}
+
+    def q(a, choices=("aa", "bb", "cc", "dd"), sec="s1", d=1):
+        return MCQ(question=f"q{a}{sec}{len(choices[a])}", choices=list(choices), answer_index=a,
+                   explanation="", concept="c", section=sec, difficulty=d)
+
+    def ok(i, a, **kw):
+        return Solved(index=i, answer_index=a, ambiguous=False,
+                      obvious=kw.get("obvious", False), off_scope=kw.get("off_scope", False))
+    long_right = ("짧은 오답", "다른 오답", "또 오답", "정답은 이렇게 아주 길고 자세하게 설명되어 있어서 바로 티가 납니다")
+    mcqs = [q(0), q(1), q(2), q(0, sec="밖"), q(3, long_right), q(1), q(2)]
+    kept, st = keep_verified(mcqs, [ok(0, 0), ok(1, 3), ok(3, 0), ok(4, 3), ok(5, 1, obvious=True),
+                                    ok(6, 2, off_scope=True)], {"s1"})
+    assert [k.question for k in kept] == [mcqs[0].question]
+    assert st == {"asked": 7, "kept": 1, "mismatch": 1, "ambiguous": 1, "obvious": 2, "off_scope": 2}
+    pool = [q(0, d=d) for d in (9, 1, 5, 3, 7, 2, 8, 4, 10, 6, 1, 10)]
+    got = [x.difficulty for x in spread_by_difficulty(pool, 10)]
+    assert got == sorted(got) and got[0] == 1 and got[-1] == 10 and len(got) == 10
 
 
 def test_concurrent_progress():

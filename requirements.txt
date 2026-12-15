@@ -7,3 +7,4 @@ python-dotenv
 langchain-openai
 deepagents
 tavily-python
+latex2mathml

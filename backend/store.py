@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import shutil
 import threading
 import uuid
 from pathlib import Path
@@ -36,6 +37,14 @@ def new_project(plan: dict) -> str:
     write_json(d / "plan.json", plan)
     write_json(d / "progress.json", {"chapters": {}})
     return pid
+
+
+def delete_project(pid: str) -> None:
+    d = project_dir(pid)
+    if not (d / "plan.json").exists():
+        raise FileNotFoundError(pid)
+    with _lock:  # 저장 중인 파일과 겹치지 않게
+        shutil.rmtree(d)
 
 
 def read_json(path: Path, default=None):

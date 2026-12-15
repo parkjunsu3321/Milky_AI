@@ -168,3 +168,5 @@ background:conic-gradient(var(--plum) calc(var(--p)*1%),var(--line) 0)}
 .pbadge small{font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
 .pbadge.earned{opacity:1;border:1px solid rgba(58,209,160,.45);background:linear-gradient(180deg,rgba(58,209,160,.12),rgba(255,255,255,.02));box-shadow:0 8px 24px rgba(58,209,160,.12)}
 .table td .badge{margin-bottom:4px}
+button.del{padding:4px 10px;border-color:transparent;background:none;opacity:.6}
+button.del:hover:not(:disabled){opacity:1;border-color:#e5484d;color:#e5484d}

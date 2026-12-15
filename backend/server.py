@@ -7,13 +7,13 @@ import uuid
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import llm_tasks as tasks
 from . import store
-from .lecture_html import render
+from .lecture_html import math_to_html, render
 
 ROOT = Path(__file__).resolve().parent.parent
 app = FastAPI()
@@ -135,6 +135,15 @@ def get_project(pid: str):
     return project_view(pid)
 
 
+@app.delete("/api/projects/{pid}")
+def delete_project(pid: str):
+    try:
+        store.delete_project(pid)
+    except (FileNotFoundError, ValueError):
+        raise HTTPException(404, "프로젝트 없음")
+    return {"ok": True}
+
+
 # ------------------------------------------------------------------ 강의
 @app.post("/api/projects/{pid}/chapters/{cid}/lecture")
 def make_lecture(pid: str, cid: str, force: bool = False):
@@ -157,7 +166,10 @@ def make_lecture(pid: str, cid: str, force: bool = False):
 
 @app.get("/api/projects/{pid}/chapters/{cid}/lecture.html")
 def lecture_html(pid: str, cid: str):
-    _, hpath = lecture_files(pid, cid)
+    jpath, hpath = lecture_files(pid, cid)
+    lec = store.read_json(jpath)
+    if lec:  # 렌더링이 바뀌어도(수식 등) 예전 강의에 반영되게 매번 JSON에서 다시 그린다
+        return HTMLResponse(render(lec))
     if not hpath.exists():
         raise HTTPException(404)
     return FileResponse(hpath, media_type="text/html")
@@ -178,8 +190,9 @@ def chat(pid: str, cid: str, body: Chat):
     text = tasks.lecture_plain_text(lec) if lec else chapter["description"]
 
     def work():
-        return {"reply": tasks.tutor_reply(plan, chapter, text, body.history, body.message,
-                                           learner_of(pid, plan, cid))}
+        reply = tasks.tutor_reply(plan, chapter, text, body.history, body.message,
+                                  learner_of(pid, plan, cid))
+        return {"reply": reply, "view": math_to_html(reply)}  # reply는 대화 기록용 원문
 
     return {"job": run_job(work)}
 
@@ -193,7 +206,8 @@ def quiz_path(pid: str, cid: str) -> Path:
 def sanitize(quiz: dict) -> dict:
     return {
         "id": quiz["id"],
-        "multiple_choice": [{"question": q["question"], "choices": q["choices"]}
+        "multiple_choice": [{"question": q["question"], "choices": q["choices"],
+                             "difficulty": q.get("difficulty")}
                             for q in quiz["multiple_choice"]],
         "short_answer": [{"question": q["question"]} for q in quiz["short_answer"]],
     }
