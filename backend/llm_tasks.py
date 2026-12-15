@@ -14,6 +14,7 @@ from typing import Literal
 
 from langchain_openai import ChatOpenAI
 from pydantic import BaseModel, Field
+from pydantic.json_schema import SkipJsonSchema
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import main as planner  # noqa: E402  기존 딥에이전트(model, tavily, create_study_graph)
@@ -64,7 +65,7 @@ def _dump(obj) -> str:
 class LectureSection(BaseModel):
     title: str
     body_markdown: str = Field(description="마크다운 본문. 설명, 예시, 코드 블록 포함")
-    quality: dict | None = Field(default=None, description="비워 둔다(코드가 채움)")
+    quality: SkipJsonSchema[dict | None] = None  # 코드가 채움. LLM 스키마에선 뺀다(strict 모드는 자유 dict 거부)
 
 
 class BookRef(BaseModel):
