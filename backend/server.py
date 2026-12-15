@@ -147,8 +147,9 @@ def make_lecture(pid: str, cid: str, force: bool = False):
             return {"cached": True}
         mistakes = store.mistake_stats(store.read_json(results_path(pid, cid), []))  # #6
         lec = tasks.generate_lecture(plan, chapter, learner_of(pid, plan, cid), mistakes).model_dump()
-        store.write_json(jpath, lec)
-        hpath.write_text(render(lec), encoding="utf-8")
+        with store.lock:  # JSON과 HTML이 같은 판이 되게 함께 쓴다
+            store.write_json(jpath, lec)
+            hpath.write_text(render(lec), encoding="utf-8")
         return {"cached": False}
 
     return {"job": run_job(work)}
@@ -268,32 +269,32 @@ def grade(pid: str, cid: str, body: Submission):
         ratio = score / max_score
         result.update(feedback=fb, ratio=ratio, passed=ratio >= store.PASS_RATIO)
 
-        progress = store.load_progress(pid)
-        cp = store.chapter_progress(progress, cid)
-        cp["attempts"].append({
-            "quiz_id": quiz["id"], "score": score, "max_score": max_score, "ratio": ratio,
-            "time": time.time(), "questions": [q["question"] for q in mcq + short],
-            "weaknesses": fb["weaknesses"],
-        })
-        cp["best_ratio"] = max(cp["best_ratio"], ratio)
-        # #4 덮어쓰지 않고 개념별 숙달·약점을 누적
         items = ([(r["concept"], r["correct"]) for r in mcq]
                  + [(r["concept"], r["score"] == tasks.SHORT_MAX) for r in short])
-        store.update_mastery(cp, items, fb["weaknesses"])
-        store.save_progress(pid, progress)
+
+        def record(progress):  # 잠금 안에서 진도를 고친다(동시 채점 때 한쪽 기록이 사라지지 않게)
+            cp = store.chapter_progress(progress, cid)
+            cp["attempts"].append({
+                "quiz_id": quiz["id"], "score": score, "max_score": max_score, "ratio": ratio,
+                "time": time.time(), "questions": [q["question"] for q in mcq + short],
+                "weaknesses": fb["weaknesses"],
+            })
+            cp["best_ratio"] = max(cp["best_ratio"], ratio)
+            store.update_mastery(cp, items, fb["weaknesses"])  # #4 개념별 숙달·약점 누적
+
+        progress = store.update_progress(pid, record)
+        attempt = len(progress["chapters"][cid]["attempts"])
 
         # 시험 기록: 채점 결과 전체(문항·내 답·해설·피드백)를 시도마다 남긴다
-        history = store.read_json(results_path(pid, cid), [])
-        history.append({"id": uuid.uuid4().hex[:8], "quiz_id": quiz["id"],
-                        "time": time.time(), **result})
-        store.write_json(results_path(pid, cid), history)
+        entry = {"id": uuid.uuid4().hex[:8], "quiz_id": quiz["id"], "time": time.time(), **result}
+        store.update_json(results_path(pid, cid), lambda h: h.append(entry), [])
 
         # #3 통과 못 하면 보충 강의를 뒤에서 따로 만든다(채점 응답은 바로 돌려줌)
         if not result["passed"] and fb["weaknesses"]:
             wrong = ([r for r in mcq if not r["correct"]]
                      + [r for r in short if r["score"] < tasks.SHORT_MAX])
             result["supplement_job"] = run_job(
-                lambda: make_supplements(pid, plan, chapter, fb["weaknesses"], wrong, len(cp["attempts"])))
+                lambda: make_supplements(pid, plan, chapter, fb["weaknesses"], wrong, attempt))
         return result
 
     return {"job": run_job(work)}
@@ -316,12 +317,19 @@ def make_supplements(pid: str, plan: dict, chapter: dict, weaknesses: list[dict]
         s = tasks.write_supplement(plan, chapter, learner, w, wrong, mistakes)
         if s["body_markdown"]:
             new.append({**s, "attempt": attempt, "time": time.time()})
-    lec = store.read_json(jpath)  # 쓰는 동안 강의가 바뀌었을 수 있어 다시 읽는다
     done = {s["concept"] for s in new}
-    lec["supplements"] = (new + [s for s in lec.get("supplements", [])
-                                 if s["concept"] not in done])[:MAX_SUPPLEMENTS]
-    store.write_json(jpath, lec)
-    hpath.write_text(render(lec), encoding="utf-8")
+
+    def attach(lec):  # 쓰는 동안 강의가 다시 만들어졌을 수 있어 잠금 안에서 최신 판에 붙인다
+        if lec is None:
+            return
+        lec["supplements"] = (new + [s for s in lec.get("supplements", [])
+                                     if s["concept"] not in done])[:MAX_SUPPLEMENTS]
+        hpath.write_text(render(lec), encoding="utf-8")
+
+    with store.lock:
+        if store.read_json(jpath) is None:
+            return {"skipped": "강의가 지워짐"}
+        store.update_json(jpath, attach)
     return {"added": len(new)}
 
 

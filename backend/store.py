@@ -12,7 +12,10 @@ PROJECTS = DATA_DIR / "projects"
 PROJECTS.mkdir(parents=True, exist_ok=True)
 
 PASS_RATIO = 0.7
-_lock = threading.Lock()
+# 읽고-고치고-저장을 한 덩어리로 묶는 잠금. 같은 스레드가 다시 잡을 수 있어야 해서 RLock.
+# ponytail: 프로세스 하나(로컬 서버) 안에서만 막는다. 서버를 여러 개 띄우면 파일 잠금이나 DB가 필요.
+lock = threading.RLock()
+_lock = lock
 _ID_RE = re.compile(r"^[A-Za-z0-9_\-]+$")
 
 
@@ -48,6 +51,20 @@ def write_json(path: Path, data):
         tmp.replace(path)
 
 
+def update_json(path: Path, fn, default=None):
+    """잠금 안에서 읽고 fn(data)로 고친 뒤 저장한다. fn이 값을 돌려주면 그것을 저장한다."""
+    with _lock:
+        data = read_json(path, default)
+        out = fn(data)
+        data = data if out is None else out
+        write_json(path, data)
+        return data
+
+
+def update_progress(pid: str, fn) -> dict:
+    return update_json(project_dir(pid) / "progress.json", fn, {"chapters": {}})
+
+
 def load_plan(pid: str) -> dict:
     plan = read_json(project_dir(pid) / "plan.json")
     if plan is None:
@@ -57,10 +74,6 @@ def load_plan(pid: str) -> dict:
 
 def load_progress(pid: str) -> dict:
     return read_json(project_dir(pid) / "progress.json", {"chapters": {}})
-
-
-def save_progress(pid: str, progress: dict):
-    write_json(project_dir(pid) / "progress.json", progress)
 
 
 def chapter_progress(progress: dict, cid: str) -> dict:

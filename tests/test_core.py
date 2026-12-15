@@ -59,6 +59,28 @@ def test_keep_verified():
     assert st == {"asked": 3, "kept": 1, "mismatch": 1, "ambiguous": 1}
 
 
+def test_concurrent_progress():
+    """동시에 채점 기록을 남겨도 하나도 사라지지 않는다."""
+    import threading
+    import time
+    pid = "p_lock"
+    store.project_dir(pid).mkdir(parents=True, exist_ok=True)
+
+    def add(i):
+        def fn(p):
+            cp = store.chapter_progress(p, "c1")
+            time.sleep(0.005)  # 읽기와 쓰기 사이를 벌려 경쟁을 일부러 만든다
+            cp["attempts"].append(i)
+        store.update_progress(pid, fn)
+
+    ts = [threading.Thread(target=add, args=(i,)) for i in range(20)]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join()
+    assert sorted(store.load_progress(pid)["chapters"]["c1"]["attempts"]) == list(range(20))
+
+
 def test_eval_report():
     import eval_report
     md = eval_report.report(TMP)
