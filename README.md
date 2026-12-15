@@ -11,10 +11,14 @@
 - **학습 계획 생성**: `deepagents` 서브에이전트(지식 분석 → 챕터 설계 → 자료 검색 → 검토)가 선행 관계가 있는 챕터 그래프를 만듭니다. 순환 의존이 있으면 검증에 실패하고, 에이전트가 최대 3번까지 고쳐서 다시 만듭니다.
 - **실제 학습 자료**: 자료 URL은 Tavily 검색 결과에서만 가져옵니다.
 - **챕터 그래프**: vis-network로 챕터 그래프를 보여 주고, 선행 챕터를 끝내야 다음 챕터가 열립니다.
-- **강의 생성**: 챕터별 강의를 생성해 HTML로 저장합니다.
+- **강의 생성**: 먼저 강의 개요를 만들고, 섹션마다 따로 LLM을 호출해 교재처럼 깊게 풀어 씁니다(개념 → 예시 → 흔한 실수 → 확인 질문 → 실습). 분량은 챕터의 예상 학습 시간에 비례하며(1시간당 약 4,000자, 섹션당 2,500~9,000자), 섹션 확장이 실패하면 초안을 그대로 씁니다. 결과는 HTML로 저장합니다.
 - **AI 튜터**: 강의 내용을 바탕으로 질문에 답합니다.
-- **퀴즈와 채점**: 객관식(4지선다)과 주관식 문제를 내고, 주관식은 LLM이 채점합니다(문항당 2점). 정답률 70% 이상이면 통과입니다.
+- **퀴즈와 채점**: 객관식(4지선다) 10문항과 주관식 3문항을 내고(객관식 보기 순서는 코드에서 무작위로 섞어 정답 위치가 패턴을 띠지 않게 합니다), 주관식은 LLM이 채점합니다(문항당 2점). 정답률 70% 이상이면 통과입니다.
 - **약점 분석**: 틀린 개념을 바탕으로 약점과 보완 방향을 알려 줍니다.
+- **우주 탐사 테마**: 커리큘럼은 은하, 챕터는 행성으로 부릅니다. 계획을 만든 뒤 LLM이 은하 이름과 챕터별 행성 이름·한 줄 소개를 짓습니다(실패해도 계획 생성은 계속됩니다). 이름이 없는 기존 프로젝트는 열 때 자동으로 이름을 붙입니다.
+- **행성 그래프**: 챕터는 SVG 행성으로 그려지고, 선행 관계 단계마다 행성 모양이 달라지며 난이도가 높을수록 크게 표시됩니다. 정복(통과)한 행성에는 깃발과 체크 배지, 초록색 이름이 붙습니다.
+- **관제 센터**: 탐사 목록에서 은하 이름, 목적지 행성, 현재 진행 중인 행성을 보여 줍니다.
+- **컬렉션**: 퀴즈를 통과한 행성이 배지로 쌓이고, 은하의 모든 행성을 정복하면 은하 배지를 받습니다.
 
 ## 구조
 
@@ -22,11 +26,11 @@
 main.py              딥에이전트 학습 플래너 (CLI로 단독 실행도 가능)
 backend/
   server.py          FastAPI 로컬 서버 (127.0.0.1 전용)
-  llm_tasks.py       강의·튜터·퀴즈·채점·약점 분석 LLM 작업
+  llm_tasks.py       강의·튜터·퀴즈·채점·약점 분석·은하/행성 이름 LLM 작업
   lecture_html.py    강의 HTML 렌더링
   store.py           프로젝트·진도 JSON 저장
 electron/main.js     Electron 메인 프로세스 (Python 백엔드 실행)
-renderer/            UI (index.html, app.js, style.css)
+renderer/            UI (관제 센터 · 새 탐사 · 컬렉션 · 챕터 화면)
 ```
 
 Electron이 빈 포트를 찾아 `python -m backend.server`를 실행하고, `/api/health` 응답을 확인한 뒤 창을 엽니다.
@@ -56,7 +60,14 @@ MODEL=gpt-6-luna   # 선택, 기본값 gpt-6-luna
 npm start
 ```
 
-Python 실행 파일 이름이 `python3`이 아니면(예: Windows) `PYTHON` 환경 변수로 지정합니다.
+Python 실행 파일은 `PYTHON` 환경 변수 → 프로젝트의 `.venv` → 시스템 `python3` 순서로 찾습니다. 가상환경을 쓰려면 프로젝트 루트에 `.venv`를 만들어 두면 됩니다.
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt   # Windows: .venv\Scripts\pip
+```
+
+다른 Python을 쓰려면 `PYTHON` 환경 변수로 지정합니다.
 
 ```powershell
 $env:PYTHON = "python"; npm start
@@ -79,10 +90,12 @@ python main.py
 | GET | `/api/health` | 서버 상태와 API 키 설정 여부 |
 | GET / POST | `/api/projects` | 프로젝트 목록 / 새 학습 계획 생성 |
 | GET | `/api/projects/{pid}` | 계획과 진도 |
-| POST | `/api/projects/{pid}/chapters/{cid}/lecture` | 강의 생성 |
+| POST | `/api/projects/{pid}/cosmos` | 은하·행성 이름 붙이기(기존 프로젝트용) |
+| POST | `/api/projects/{pid}/chapters/{cid}/lecture` | 강의 생성 (`?force=true`면 다시 생성) |
+| GET | `/api/projects/{pid}/chapters/{cid}/lecture.html` | 저장된 강의 HTML |
 | POST | `/api/projects/{pid}/chapters/{cid}/chat` | 튜터 대화 |
-| POST | `/api/projects/{pid}/chapters/{cid}/quiz` | 퀴즈 생성 |
+| GET / POST | `/api/projects/{pid}/chapters/{cid}/quiz` | 현재 퀴즈 조회 / 퀴즈 생성 |
 | POST | `/api/projects/{pid}/chapters/{cid}/grade` | 채점과 약점 분석 |
 | GET | `/api/jobs/{jid}` | 백그라운드 작업 상태 조회 |
 
-시간이 걸리는 작업(계획·강의·퀴즈·채점)은 작업 ID를 바로 반환합니다. 결과는 `/api/jobs/{jid}`를 조회해 받습니다.
+시간이 걸리는 작업(계획·이름 짓기·강의·퀴즈·채점)은 작업 ID를 바로 반환합니다. 결과는 `/api/jobs/{jid}`를 조회해 받습니다.
