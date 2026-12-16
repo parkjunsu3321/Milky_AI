@@ -2,7 +2,7 @@
  * Load anim.css with this script. routeSearch.start(container?) mounts the route scene.
  * routeSearch.setText(msg, sub) updates the running scene. Use .route-elapsed for elapsed time.
  * routeSearch.stop() removes the scene. playLanding({ color }) resolves after landing or skip.
- * surveyScene.start({ color }) mounts the survey scene. Use .survey-elapsed for elapsed time.
+ * surveyScene.start({ color, stages }) mounts the survey scene. Use .survey-elapsed for elapsed time.
  * surveyScene.setText(msg, sub) updates the running scene. surveyScene.stop() removes it.
  */
 (() => {
@@ -97,7 +97,7 @@
       const stage = routeScene.querySelector('.route-stage');
       let index = 0;
       stageTimer = window.setInterval(() => {
-        index = (index + 1) % stages.length;
+        index = Math.min(index + 1, stages.length - 1); // 마지막 단계에서 멈춘다(처음으로 돌아가지 않게)
         stage.textContent = stages[index];
       }, 20_000);
     },
@@ -119,7 +119,6 @@
 
   const surveyStages = [
     '행성 자료 수집 중',
-    '사진 확보 중',
     '탐사 기록 작성 중',
     '기록 검토·보완 중',
   ];
@@ -127,7 +126,7 @@
   let surveyTimer;
 
   window.surveyScene = {
-    start({ color } = {}) {
+    start({ color, stages = surveyStages } = {}) {
       if (surveyScene) return;
 
       surveyScene = document.createElement('div');
@@ -192,7 +191,7 @@
             <circle class="survey-sample" style="--survey-delay:4s" cx="268" cy="153" r="4" fill="var(--orange, #ff9f5a)"/>
             <rect class="survey-sample" style="--survey-delay:6s" x="262" y="147" width="12" height="12" rx="2" fill="var(--bg, #090a1f)" stroke="var(--pink, #f06292)"/>
           </svg>
-          <div class="survey-stage" role="status">${surveyStages[0]}</div>
+          <div class="survey-stage" role="status">${stages[0]}</div>
           <div class="survey-msg"></div>
           <div class="survey-sub"></div>
           <div class="survey-elapsed"></div>
@@ -202,8 +201,8 @@
       const stage = surveyScene.querySelector('.survey-stage');
       let index = 0;
       surveyTimer = window.setInterval(() => {
-        index = (index + 1) % surveyStages.length;
-        stage.textContent = surveyStages[index];
+        index = Math.min(index + 1, stages.length - 1);
+        stage.textContent = stages[index];
       }, 15_000);
     },
 

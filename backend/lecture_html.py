@@ -23,6 +23,9 @@ h1{font-size:1.9rem;margin-bottom:.3rem}h2{margin-top:2.4rem;padding-top:1rem;bo
 .overview{font-size:1.05rem;opacity:.85}
 pre{background:#f3f4f8;padding:14px 16px;border-radius:10px;overflow:auto}
 code{background:#f3f4f8;padding:1px 5px;border-radius:5px;font-size:.92em}pre code{padding:0}
+pre,code{font-family:Consolas,"Cascadia Code","Cascadia Mono",Menlo,"DejaVu Sans Mono",monospace}
+details.answer{margin:1rem 0;padding:8px 14px;border:1px dashed #8886;border-radius:10px}
+details.answer summary{cursor:pointer;font-weight:700}
 table{border-collapse:collapse;margin:1rem 0}th,td{border:1px solid #8885;padding:6px 12px}th{background:#f3f4f8}
 .box{background:#eef3ff;border-radius:12px;padding:14px 20px;margin:1.6rem 0}
 .box h3{margin:.2rem 0 .5rem}a{color:#2456d6}
@@ -69,13 +72,36 @@ def _md(text: str) -> str:
     return _ON_ATTR.sub(" data-x=", _SCRIPT.sub("", out))
 
 
-def render(lec: dict) -> str:
+def _plain(t: str) -> str:
+    return re.sub(r"[\W\d_]+", "", t)
+
+
+def drop_dup_title(body: str, title: str) -> str:
+    """본문 첫 줄이 섹션 제목과 같은 마크다운 제목이면 뺀다(h2 바로 아래 같은 제목이 또 나오지 않게)."""
+    m = re.match(r"\s*#{1,6}\s+(.+?)\s*#*\s*(\n|$)", body)
+    return body[m.end():] if m and _plain(m.group(1)) == _plain(title) else body
+
+
+# 확인 질문의 '### 정답' 이하를 접어 둔다(먼저 풀어 보게)
+_ANSWER = re.compile(r"<h([2-4])>[^<\w]*정답[^<]{0,12}</h\1>(.*)$", re.S)
+
+
+def _section_html(body: str, title: str) -> str:
+    return _ANSWER.sub(r'<details class="answer"><summary>정답 보기</summary>\2</details>',
+                       _md(drop_dup_title(body, title)))
+
+
+def _inline(t: str) -> str:  # 짧은 글(핵심 정리 등)의 `코드`만 살린다
+    return re.sub(r"`([^`\n]+)`", r"<code>\1</code>", html.escape(t))
+
+
+def render(lec: dict, passed: bool = False) -> str:
     e = html.escape
     secs = "".join(
-        f'<section id="s{i}"><h2>{i + 1}. {e(s["title"])}</h2>{_md(s["body_markdown"])}</section>'
+        f'<section id="s{i}"><h2>{i + 1}. {e(s["title"])}</h2>{_section_html(s["body_markdown"], s["title"])}</section>'
         for i, s in enumerate(lec["sections"])
     )
-    take = "".join(f"<li>{e(t)}</li>" for t in lec["key_takeaways"])
+    take = "".join(f"<li>{_inline(t)}</li>" for t in lec["key_takeaways"])
     kinds = {"book": "서적", "course": "강의", "documentation": "문서", "article": "글"}
     refs = "".join(
         f'<li class="ref"><a href="{e(r["url"])}" target="_blank" rel="noreferrer">'
@@ -88,7 +114,10 @@ def render(lec: dict) -> str:
         f'<section><h3>{e(s["title"])}</h3>{_md(s["body_markdown"])}</section>'
         for s in lec.get("supplements", [])
     )
-    sup_box = f'<div class="box sup"><h2>🔁 보충 탐사 기록 (검토 결과 반영)</h2>{sups}</div>' if sups else ""
+    # 통과한 뒤에는 복습용으로 접어 둔다
+    sup_box = ("" if not sups else
+               f'<details class="box sup"><summary>📚 복습용 보충 탐사 기록 (검토 통과)</summary>{sups}</details>' if passed
+               else f'<div class="box sup"><h2>🔁 보충 탐사 기록 (검토 결과 반영)</h2>{sups}</div>')
     return (
         f'<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8">'
         f'<meta name="referrer" content="no-referrer">'

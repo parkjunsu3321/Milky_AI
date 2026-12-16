@@ -69,7 +69,7 @@ background:conic-gradient(#fff calc(var(--p)*1%),rgba(255,255,255,.22) 0)}
 .stat.clickable{cursor:pointer}.stat.clickable:hover{transform:translateY(-3px);box-shadow:0 16px 36px rgba(109,93,252,.18)}
 .sec-title{font-size:16px;color:var(--ink);margin:0 0 12px}
 .table{width:100%;border-collapse:separate;border-spacing:0;background:var(--panel);border-radius:var(--r);box-shadow:var(--shadow);overflow:hidden}
-.table th{font-size:12px;font-weight:700;color:var(--muted);text-align:left;padding:14px 18px;border-bottom:1px solid var(--line)}
+.table th{white-space:nowrap;font-size:12px;font-weight:700;color:var(--muted);text-align:left;padding:14px 18px;border-bottom:1px solid var(--line)}
 .table td{padding:14px 18px;border-bottom:1px solid var(--line);vertical-align:middle}
 .table tr:last-child td{border-bottom:0}
 .table tbody tr{cursor:pointer}.table tbody tr:hover td{background:var(--plum-tint)}
@@ -122,12 +122,14 @@ background:conic-gradient(#fff calc(var(--p)*1%),rgba(255,255,255,.22) 0)}
 .pane{flex:1;overflow:auto;padding:28px 32px;max-width:900px;margin:0 auto;width:100%}
 .fab{position:absolute;right:22px;bottom:22px;z-index:5;border-radius:999px;padding:12px 20px;box-shadow:0 8px 20px rgba(109,93,252,.35)}
 .chat{width:380px;border-left:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column}
-.chat .log{flex:1;overflow:auto;padding:16px}
+.chat .log{flex:1;overflow:auto;padding:16px;position:relative}
 .msg{margin-bottom:12px;padding:9px 13px;border-radius:12px;max-width:92%;overflow-wrap:anywhere}
 .msg.user{background:var(--plum);color:#fff;margin-left:auto;border-bottom-right-radius:4px}
 .msg.bot{background:var(--bg);border:1px solid var(--line);border-bottom-left-radius:4px}
+code,pre,kbd{font-family:Consolas,"Cascadia Code","Cascadia Mono",Menlo,"DejaVu Sans Mono",monospace} /* monospace만 쓰면 한국어 Windows에서 \가 ₩로 보인다 */
 .msg.bot pre{overflow:auto;background:rgba(255,255,255,.06);padding:8px;border-radius:6px}.msg.bot p{margin:.4em 0}
 .chat form{display:flex;gap:8px;padding:12px;border-top:1px solid var(--line)}
+.chat form button{flex:none;white-space:nowrap}
 .q{margin-bottom:22px}.q h4{margin:0 0 8px}
 .choice{display:block;padding:8px 12px;border:1px solid var(--line-strong);border-radius:8px;margin:5px 0;cursor:pointer;background:var(--panel)}
 .choice:hover{border-color:var(--plum);background:var(--plum-tint)}
@@ -170,3 +172,16 @@ background:conic-gradient(var(--plum) calc(var(--p)*1%),var(--line) 0)}
 .table td .badge{margin-bottom:4px}
 button.del{padding:4px 10px;border-color:transparent;background:none;opacity:.6}
 button.del:hover:not(:disabled){opacity:1;border-color:#e5484d;color:#e5484d}
+
+/* 좁은 창(Electron 최소 980px)에서 표가 깨지지 않게 */
+.table td:nth-child(4){white-space:nowrap}
+@media (max-width:1150px){.table th,.table td{padding:10px 10px}.bar{min-width:60px}.stats{gap:10px}.stat{padding:14px;gap:10px}.stat .chip{width:44px;height:44px;font-size:22px}}
+/* 짧은 글 속 인라인 코드 */
+.q code,.weak code,.card code,.choice code,.pane li code{background:rgba(255,255,255,.08);padding:1px 5px;border-radius:5px;font-size:.92em}
+/* 오류·알림 토스트 */
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2000;max-width:min(560px,90vw);padding:12px 18px;border-radius:12px;
+background:#2a1630;border:1px solid var(--pink);color:#fff;box-shadow:0 12px 30px rgba(0,0,0,.45);cursor:pointer}
+.toast.info{background:#16183a;border-color:var(--plum)}
+.toast+.toast{bottom:84px}
+/* 긴 대기 화면의 취소 버튼 */
+.scene-cancel,#overlay-cancel{margin-top:14px;background:rgba(255,255,255,.08);color:#fff}

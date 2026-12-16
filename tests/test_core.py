@@ -79,16 +79,78 @@ def test_keep_verified():
 
     def ok(i, a, **kw):
         return Solved(index=i, answer_index=a, ambiguous=False,
-                      obvious=kw.get("obvious", False), off_scope=kw.get("off_scope", False))
+                      obvious=kw.get("obvious", False), off_scope=kw.get("off_scope", False),
+                      difficulty=kw.get("d", 4))
     long_right = ("짧은 오답", "다른 오답", "또 오답", "정답은 이렇게 아주 길고 자세하게 설명되어 있어서 바로 티가 납니다")
     mcqs = [q(0), q(1), q(2), q(0, sec="밖"), q(3, long_right), q(1), q(2)]
     kept, st = keep_verified(mcqs, [ok(0, 0), ok(1, 3), ok(3, 0), ok(4, 3), ok(5, 1, obvious=True),
                                     ok(6, 2, off_scope=True)], {"s1"})
     assert [k.question for k in kept] == [mcqs[0].question]
+    assert kept[0].difficulty == 4  # 난이도는 검증자가 매긴 값으로 바뀐다
     assert st == {"asked": 7, "kept": 1, "mismatch": 1, "ambiguous": 1, "obvious": 2, "off_scope": 2}
     pool = [q(0, d=d) for d in (9, 1, 5, 3, 7, 2, 8, 4, 10, 6, 1, 10)]
     got = [x.difficulty for x in spread_by_difficulty(pool, 10)]
     assert got == sorted(got) and got[0] == 1 and got[-1] == 10 and len(got) == 10
+
+
+def test_quiz_helpers():
+    try:
+        from backend import llm_tasks as t
+    except Exception as e:  # noqa: BLE001
+        print("skip quiz_helpers:", type(e).__name__)
+        return
+    # 유사 문항: 표현만 다른 것은 걸러지고, 코드만 다른 것은 남는다
+    assert t.near_duplicate("내적 점수가 음수로 나왔다. 해석은?", "내적 점수 중 하나가 음수로 나왔다. 가장 타당한 해석은?")
+    assert not t.near_duplicate('df.groupby("부서")["매출"].sum()의 결과는?', 'df.groupby("부서")["매출"].mean()의 결과는?')
+    # 섹션별 배분: 적게 가진 섹션부터, 고르게
+    assert t.allocate(7, [0, 0, 0]) == [3, 2, 2] and t.allocate(3, [2, 0, 1]) == [0, 2, 1]
+    assert t.balanced([[1, 2, 3], [4], [5, 6]], 4) == [1, 4, 5, 2]
+    # 강의 텍스트를 섹션으로: 같은 제목은 합치고, 퀴즈는 목차 섹션마다(강의 뒷부분 포함)
+    text = t.lecture_plain_text({"title": "T", "overview": "O", "sections": [
+        {"title": "A", "body_markdown": "a1"}, {"title": "B", "body_markdown": "b" * 50},
+        {"title": "A", "body_markdown": "a2"}]})
+    head, parts = t.split_lecture(text)
+    assert head == "T\n\nO" and parts == [("A", "a1\n\na2"), ("B", "b" * 50)]
+    ch = {"title": "C", "sections": [{"title": "A", "learning_objectives": ["x"]}, {"title": "B"}]}
+    assert [s["title"] for s in t.quiz_sections(ch, text)] == ["A", "B"]
+    parts = [("조건 필터링", "가" * 20), ("인과 마스크", "마스크는 softmax 전에" + "나" * 20), ("정리", "다" * 20)]
+    got = t.pick_sections(parts, "마스크를 왜 softmax 전에 적용해요?", 50)
+    assert [s for s, _ in got] == ["인과 마스크"]  # 질문 관련 섹션부터 예산만큼
+
+
+def test_polish_applies_fixes():
+    try:
+        from backend import llm_tasks as t
+    except Exception as e:  # noqa: BLE001
+        print("skip polish:", type(e).__name__)
+        return
+    def sc(v, acc, dis):
+        return t.SectionScore(clarity=v, integrity=v, depth=v, practicality=v, pertinence=v, accuracy=acc,
+                              advantages=[], disadvantages=dis)
+    scores = iter([sc(9, 9, ["정답 없음"]), sc(9, 9, ["사소함"])])
+    w, e = t._write, t._evaluate
+    t._write = lambda p, c, r: "v2" if p.get("고칠_점") else "v1"
+    t._evaluate = lambda p, b: next(scores)
+    try:
+        body, q = t._polish({}, "", 100, "")
+        assert body == "v2" and len(q["rounds"]) == 2  # 통과해도 고칠 점은 한 번 반영
+        scores = iter([sc(9, 5, ["틀림: R → O"]), sc(9, 9, [])])  # 정확성 미달은 평균이 높아도 불합격
+        body, q = t._polish({}, "", 100, "")
+        assert body == "v2" and q["rounds"] == [8.33, 9.0]
+    finally:
+        t._write, t._evaluate = w, e
+
+
+def test_fixed_sections():
+    try:
+        from backend.llm_tasks import LectureSection, fixed_sections
+    except Exception as e:  # noqa: BLE001
+        print("skip fixed_sections:", type(e).__name__)
+        return
+    drafts = [LectureSection(title=x, body_markdown=x + "본문") for x in ("가", "나", "가", "나", "다")]
+    out = fixed_sections(drafts, [{"title": "가"}, {"title": "나"}])  # 목차 2개 → 섹션 2개
+    assert [(s.title, s.body_markdown) for s in out] == [("가", "가본문"), ("나", "나본문")]
+    assert fixed_sections(drafts[:1], [{"title": "1. 없음"}, {"title": "둘"}])[1].body_markdown == ""
 
 
 def test_concurrent_progress():
@@ -117,6 +179,60 @@ def test_eval_report():
     import eval_report
     md = eval_report.report(TMP)
     assert "강의 품질" in md and "_기록 없음_" in md
+
+
+def test_lecture_title_and_answer():
+    from backend.lecture_html import drop_dup_title
+    assert drop_dup_title("## 1. 문자열과 기본 메서드\n본문", "문자열과 기본 메서드") == "본문"
+    assert drop_dup_title("### 왜 필요한가\n본문", "문자열") .startswith("###")  # 다른 제목은 둔다
+    lec = {"title": "T", "overview": "O", "key_takeaways": ["`strip()` 사용"], "references": [],
+           "sections": [{"title": "S", "body_markdown": "### 확인 질문\n1. q\n\n### 정답\n1. a"}],
+           "supplements": [{"title": "보충: A", "body_markdown": "x"}]}
+    out = render(lec)
+    assert '<summary>정답 보기</summary>' in out and "<code>strip()</code>" in out
+    assert "<details" not in out.split("보충: A")[0]  # 통과 전 보충은 펼쳐 둔다
+    assert "복습용" in render(lec, passed=True)
+
+
+def _server():
+    try:
+        from backend import server
+        return server
+    except Exception as e:  # noqa: BLE001  의존 패키지가 없으면 건너뜀
+        print("skip server:", type(e).__name__)
+
+
+def test_job_reuse():
+    import threading
+    server = _server()
+    if not server:
+        return
+    gate = threading.Event()
+    a = server.run_job(gate.wait, "k1")
+    assert server.run_job(gate.wait, "k1") == a  # 같은 요청은 같은 작업을 이어서 기다린다
+    assert server.run_job(gate.wait, "k2") != a
+    server.cancel_job(a)
+    assert server.cancelled("k1") and server.run_job(gate.wait, "k1") == a and not server.cancelled("k1")
+    gate.set()
+
+
+def test_grade_lock_and_numbering():
+    from fastapi import HTTPException
+    server = _server()
+    if not server:
+        return
+    r = server.numbered({"mcq": [{"index": 0}, {"index": 7}], "short": [{"index": 1}], "score": 1})
+    assert [m["문항_번호"] for m in r["mcq"]] == [1, 8] and r["short"][0]["문항_번호"] == 4
+    assert "index" not in r["mcq"][0]
+    pid = store.new_project({"chapters": [{"id": "c1", "title": "t"}]})
+    store.write_json(server.quiz_path(pid, "c1"), {"id": "q1", "graded": True,
+                                                   "multiple_choice": [], "short_answer": []})
+    assert server.current_quiz(pid, "c1") is None  # 채점한 퀴즈는 이어 하기 없음
+    try:
+        server.grade(pid, "c1", server.Submission(quiz_id="q1", mcq=[], short=[]))
+        raise AssertionError("채점한 퀴즈를 다시 받음")
+    except HTTPException as e:
+        assert e.status_code == 409
 
 
 if __name__ == "__main__":

@@ -7,7 +7,7 @@ import uuid
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -18,13 +18,31 @@ from .lecture_html import math_to_html, render
 ROOT = Path(__file__).resolve().parent.parent
 app = FastAPI()
 
+
+@app.exception_handler(FileNotFoundError)  # 없는(지워진) 프로젝트 요청은 500 대신 404
+def _missing(_req, _exc):
+    return JSONResponse({"detail": "프로젝트 없음"}, status_code=404)
+
+
 # ------------------------------------------------------------------ 백그라운드 작업
 JOBS: dict[str, dict] = {}
+JOB_LIMIT = 15 * 60  # 이보다 오래 걸리면 기다림을 끝내고 오류로 알린다(LLM 응답이 안 올 때)
+# ponytail: 스레드는 강제로 못 멈춘다. 취소·시간 초과는 기다림만 끝내고, 결과 저장은 작업마다 cancelled()로 막는다.
 
 
-def run_job(fn) -> str:
-    jid = uuid.uuid4().hex
-    JOBS[jid] = {"status": "running", "started": time.time()}
+def _alive(j: dict) -> bool:
+    return j["status"] == "running" and time.time() - j["started"] < JOB_LIMIT
+
+
+def run_job(fn, key: str | None = None) -> str:
+    """fn을 뒤에서 돌린다. 같은 key의 작업이 아직 돌고 있으면 새로 만들지 않고 그 id를 준다."""
+    with store.lock:
+        for jid, j in JOBS.items():
+            if key and j.get("key") == key and _alive(j):
+                j["cancel"] = False  # 취소했다가 다시 요청하면 이어서 쓴다
+                return jid
+        jid = uuid.uuid4().hex
+        JOBS[jid] = {"status": "running", "started": time.time(), "key": key, "cancel": False}
 
     def work():
         try:
@@ -37,12 +55,26 @@ def run_job(fn) -> str:
     return jid
 
 
+def cancelled(key: str) -> bool:
+    return any(j.get("key") == key and j.get("cancel") for j in JOBS.values())
+
+
 @app.get("/api/jobs/{jid}")
 def job(jid: str):
     j = JOBS.get(jid)
     if not j:
         raise HTTPException(404)
+    if j["status"] == "running" and not _alive(j):
+        j.update(status="error", error=f"{JOB_LIMIT // 60}분이 지나도 끝나지 않아 기다림을 멈췄습니다. 다시 시도해 주세요.")
     return j
+
+
+@app.delete("/api/jobs/{jid}")
+def cancel_job(jid: str):
+    """화면의 기다림을 멈춘다. 작업은 끝까지 돌 수 있지만 cancelled()를 보는 작업은 결과를 버린다."""
+    if jid in JOBS:
+        JOBS[jid]["cancel"] = True
+    return {"ok": True}
 
 
 # ------------------------------------------------------------------ 헬퍼
@@ -107,15 +139,19 @@ def create_project(body: NewProject):
     if not body.background.strip() or not body.goal.strip():
         raise HTTPException(400, "배경 지식과 목표를 입력하세요.")
 
+    key = "plan:" + uuid.uuid5(uuid.NAMESPACE_OID, body.background.strip() + "\0" + body.goal.strip()).hex
+
     def work():
         plan = tasks.planner.create_study_graph(body.background, body.goal).model_dump()
         try:
             plan = tasks.name_cosmos(plan)
         except Exception:  # noqa: BLE001  이름 짓기 실패는 프로젝트 생성을 막지 않는다
             traceback.print_exc()
+        if cancelled(key):  # 취소한 계획은 프로젝트로 남기지 않는다
+            return {"cancelled": True}
         return {"id": store.new_project(plan)}
 
-    return {"job": run_job(work)}
+    return {"job": run_job(work, key)}  # 같은 요청을 다시 눌러도 프로젝트가 둘 생기지 않게
 
 
 @app.post("/api/projects/{pid}/cosmos")
@@ -161,7 +197,8 @@ def make_lecture(pid: str, cid: str, force: bool = False):
             hpath.write_text(render(lec), encoding="utf-8")
         return {"cached": False}
 
-    return {"job": run_job(work)}
+    # 같은 챕터 강의를 이미 쓰고 있으면 그 작업을 이어서 기다린다(새로고침·재클릭 중복 방지)
+    return {"job": run_job(work, f"lecture:{pid}:{cid}")}
 
 
 @app.get("/api/projects/{pid}/chapters/{cid}/lecture.html")
@@ -169,7 +206,8 @@ def lecture_html(pid: str, cid: str):
     jpath, hpath = lecture_files(pid, cid)
     lec = store.read_json(jpath)
     if lec:  # 렌더링이 바뀌어도(수식 등) 예전 강의에 반영되게 매번 JSON에서 다시 그린다
-        return HTMLResponse(render(lec))
+        cp = store.load_progress(pid)["chapters"].get(cid, {})
+        return HTMLResponse(render(lec, passed=cp.get("best_ratio", 0) >= store.PASS_RATIO))
     if not hpath.exists():
         raise HTTPException(404)
     return FileResponse(hpath, media_type="text/html")
@@ -234,13 +272,24 @@ def make_quiz(pid: str, cid: str):
         store.write_json(quiz_path(pid, cid), quiz)
         return sanitize(quiz)
 
-    return {"job": run_job(work)}
+    return {"job": run_job(work, f"quiz:{pid}:{cid}")}
 
 
 @app.get("/api/projects/{pid}/chapters/{cid}/quiz")
 def current_quiz(pid: str, cid: str):
+    """아직 채점 전인 퀴즈만 이어 풀 수 있다."""
     q = store.read_json(quiz_path(pid, cid))
-    return sanitize(q) if q else None
+    return sanitize(q) if q and not q.get("graded") else None
+
+
+def numbered(result: dict) -> dict:
+    """LLM에 넘길 채점 결과. 0부터 센 index 대신 화면과 같은 1부터 문항 번호(주관식은 객관식 뒤로 이어짐)."""
+    n = len(result["mcq"])
+
+    def renum(r: dict, no: int) -> dict:
+        return {**{k: v for k, v in r.items() if k != "index"}, "문항_번호": no}
+    return {**result, "mcq": [renum(r, r["index"] + 1) for r in result["mcq"]],
+            "short": [renum(r, n + r["index"] + 1) for r in result["short"]]}
 
 
 class Submission(BaseModel):
@@ -256,6 +305,8 @@ def grade(pid: str, cid: str, body: Submission):
     quiz = store.read_json(quiz_path(pid, cid))
     if not quiz or quiz["id"] != body.quiz_id:
         raise HTTPException(409, "현재 퀴즈와 일치하지 않습니다. 새로 생성하세요.")
+    if quiz.get("graded"):  # 정답을 본 뒤 같은 문항으로 다시 내는 것을 막는다
+        raise HTTPException(409, "이미 채점한 검토입니다. 새 검토를 받아 주세요.")
 
     def work():
         mcq = []
@@ -279,7 +330,7 @@ def grade(pid: str, cid: str, body: Submission):
         score = sum(r["correct"] for r in mcq) + sum(r["score"] for r in short)
         max_score = len(mcq) + len(short) * tasks.SHORT_MAX
         result = {"mcq": mcq, "short": short, "score": score, "max_score": max_score}
-        fb = tasks.analyze_weakness(chapter, result).model_dump()
+        fb = tasks.analyze_weakness(chapter, numbered(result)).model_dump()
         ratio = score / max_score
         result.update(feedback=fb, ratio=ratio, passed=ratio >= store.PASS_RATIO)
 
@@ -299,6 +350,11 @@ def grade(pid: str, cid: str, body: Submission):
         progress = store.update_progress(pid, record)
         attempt = len(progress["chapters"][cid]["attempts"])
 
+        def lock_quiz(q):  # 채점한 퀴즈는 잠근다. 재응시는 새 문항으로만
+            if q and q["id"] == quiz["id"]:
+                q["graded"] = True
+        store.update_json(quiz_path(pid, cid), lock_quiz)
+
         # 시험 기록: 채점 결과 전체(문항·내 답·해설·피드백)를 시도마다 남긴다
         entry = {"id": uuid.uuid4().hex[:8], "quiz_id": quiz["id"], "time": time.time(), **result}
         store.update_json(results_path(pid, cid), lambda h: h.append(entry), [])
@@ -311,7 +367,7 @@ def grade(pid: str, cid: str, body: Submission):
                 lambda: make_supplements(pid, plan, chapter, fb["weaknesses"], wrong, attempt))
         return result
 
-    return {"job": run_job(work)}
+    return {"job": run_job(work, f"grade:{pid}:{cid}:{quiz['id']}")}  # 두 번 눌러도 한 번만 채점
 
 
 MAX_SUPPLEMENTS = 6
@@ -327,8 +383,9 @@ def make_supplements(pid: str, plan: dict, chapter: dict, weaknesses: list[dict]
     learner = learner_of(pid, plan, cid)
     mistakes = store.mistake_stats(store.read_json(results_path(pid, cid), []))
     new = []
-    for w in weaknesses[:3]:
-        s = tasks.write_supplement(plan, chapter, learner, w, wrong, mistakes)
+    for w in weaknesses[:MAX_SUPPLEMENTS]:  # 약점마다, 그 개념에서 틀린 문항만 넘긴다(없으면 전체)
+        mine = [r for r in wrong if r["concept"] == w["concept"]] or wrong
+        s = tasks.write_supplement(plan, chapter, learner, w, mine, mistakes)
         if s["body_markdown"]:
             new.append({**s, "attempt": attempt, "time": time.time()})
     done = {s["concept"] for s in new}
