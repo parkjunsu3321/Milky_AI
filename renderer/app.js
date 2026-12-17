@@ -72,8 +72,34 @@ function fill(el, ...nodes) {
 const md = (text) => DOMPurify.sanitize(marked.parse(text || ''));
 // 짧은 글(문항·보기·약점 카드)의 `코드`만 <code>로. 나머지는 글자 그대로라 HTML이 섞여도 안전하다.
 const inline = (t) => String(t ?? '').split(/`([^`\n]+)`/).map((x, i) => (i % 2 ? h('code', {}, x) : x));
+// 문항 글: ```코드``` 블록은 <pre>로(가로로 잘리지 않게 스크롤), 나머지 줄바꿈은 살린다.
+const qtext = (t) => String(t ?? '').split(/```[\w+-]*\n?([\s\S]*?)```/)
+  .map((x, i) => (i % 2 ? h('pre', { class: 'qcode' }, x.replace(/\n$/, '')) : h('span', { class: 'qline' }, inline(x.trim()))));
+// 코드가 있거나 긴 문항은 한 페이지에 혼자 둔다
+const longQ = (t) => /```/.test(t) || t.split('\n').length > 5 || t.length > 320;
+const NARROW = matchMedia('(max-width: 980px)');
+// 검토 문항을 페이지로 나눈다: 같은 섹션의 연속 객관식은 2~3개씩, 주관식·긴 문항·좁은 화면은 1개씩.
+function quizPages(items, multi) {
+  const pages = [];
+  let run = [];
+  const flush = () => { // 4개면 3+1이 아니라 2+2처럼 고르게 나눈다
+    const k = Math.ceil(run.length / 3);
+    for (let j = 0; j < k; j++) pages.push(run.slice(Math.round((j * run.length) / k), Math.round(((j + 1) * run.length) / k)));
+    run = [];
+  };
+  items.forEach((it, i) => {
+    const solo = !multi || it.kind === 'short' || longQ(it.question);
+    if (run.length && (solo || items[run[0]].section !== it.section)) flush();
+    if (solo) pages.push([i]); else run.push(i);
+  });
+  flush();
+  return pages;
+}
 const saved = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (_) { return d; } };
 const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+// 검토 문항 글자 크기(14~24px). 앱 전체에 저장해 둔다
+const setQfs = (d = 0) => { const v = Math.min(24, Math.max(14, saved('qfs', 16) + d)); save('qfs', v); document.documentElement.style.setProperty('--qfs', v + 'px'); };
+setQfs();
 
 async function api(path, opts = {}) {
   let r;
@@ -215,11 +241,13 @@ async function showHome() {
 }
 
 // ---------------------------------------------------------------- 새 학습
-function showNew() {
+// prefill: 은하를 이어 갈 때 {background, goal}. 배운 내용이 배경에 들어가 겹치는 기초는 건너뛴다.
+function showNew(prefill) {
   if (network) { network.destroy(); network = null; }
   setNav('new');
   const bg = h('textarea', { rows: 5, placeholder: '예) 파이썬 기초 문법은 알고, 통계는 대학 교양 수준. 딥러닝은 처음.' });
   const goal = h('textarea', { rows: 5, placeholder: '예) 3개월 안에 트랜스포머를 직접 구현하고 논문을 읽을 수 있게 되기' });
+  if (typeof prefill?.background === 'string') { bg.value = prefill.background; goal.value = prefill.goal || ''; }
   const create = h('button', { class: 'primary', onclick: async () => {
     try {
       const r = await waitScene('routeSearch', undefined,
@@ -242,7 +270,7 @@ function showNew() {
           h('h3', {}, '항로는 이렇게 설계돼요'),
           h('ul', { class: 'timeline' }, [['1', '지식 분석', '출발 지점 정찰'], ['2', '챕터 설계', '행성 배치'], ['3', '자료 검색', '보급품 탐색'], ['4', '커리큘럼 검토', '항로 최종 점검']]
             .map(([st, tag, name]) => h('li', {}, h('span', { class: 'step' }, st), h('div', { class: 'ev' }, h('small', {}, tag), h('b', {}, name))))))))));
-  bg.focus();
+  (prefill?.goal ? create : bg).focus();
 }
 
 function setNav(on) {
@@ -253,6 +281,27 @@ function setNav(on) {
 document.getElementById('nav-home').addEventListener('click', () => showHome().catch(fail));
 document.getElementById('nav-new').addEventListener('click', () => showNew());
 document.getElementById('nav-collection').addEventListener('click', () => showCollection().catch(fail));
+document.getElementById('nav-help').addEventListener('click', () => showGuide());
+
+// ---------------------------------------------------------------- 사용 방법(처음 켜면 한 번 자동으로)
+const GUIDE = [
+  ['🚀', '새 탐사 출발', '왼쪽 "새 탐사"에서 지금 아는 것(출발 지점)과 이루고 싶은 목표(목적지)를 적고 "항로 설계하기"를 누르세요. AI가 2분쯤 걸려 챕터(행성)를 잇는 커리큘럼(은하)을 만들어요.'],
+  ['🪐', '행성 지도', '은하를 열면 행성 지도가 나와요. 행성을 누르면 오른쪽에 세부 목차가 보이고 "착륙하기"로 공부를 시작해요. 앞 행성을 정복해야 다음 행성이 열려요.'],
+  ['📜', '탐사 기록 읽기', '착륙하면 AI가 그 챕터의 강의(탐사 기록)를 써 줘요. 막히면 오른쪽 아래 "관제 AI 호출"로 질문하세요. 더 궁금한 말은 드래그해서 위성 행성으로 따로 공부할 수 있어요.'],
+  ['🔭', '탐사 내용 검토', '다 읽었으면 위쪽 "탐사 내용 검토" 탭에서 퀴즈를 풀어요. 70% 이상이면 행성 정복! 틀린 곳은 약점 분석과 보충 기록으로 돌아와요.'],
+  ['🏅', '컬렉션', '정복한 행성과 은하가 뱃지로 쌓여요. 진도는 "관제 센터"에서 한눈에 볼 수 있어요.'],
+];
+function showGuide() {
+  save('guideSeen', true);
+  const close = () => box.remove();
+  const box = h('div', { class: 'guide', onclick: (e) => { if (e.target === box) close(); } },
+    h('div', { class: 'guide-card' },
+      h('h2', {}, '🛰️ 학습 탐사대 사용 방법'),
+      h('ol', {}, GUIDE.map(([icon, title, text]) => h('li', {}, h('span', { class: 'gi' }, icon), h('div', {}, h('b', {}, title), h('p', {}, text))))),
+      h('p', { class: 'muted small' }, '이 안내는 왼쪽 메뉴 "❓ 사용 방법"에서 다시 볼 수 있어요.'),
+      h('button', { class: 'primary', onclick: close }, '시작하기')));
+  document.body.append(box);
+}
 
 // ---------------------------------------------------------------- 컬렉션
 // 정복한 행성(퀴즈 통과)과 모든 행성을 정복한 은하를 뱃지로 모아 보여 준다.
@@ -318,17 +367,22 @@ async function showProject(pid, selectId) {
   }
   const graph = h('div', { id: 'graph' });
   const side = h('div', { class: 'side' });
+  const extras = plan.extras || [];
+  const all = [...plan.chapters, ...extras];
+  const conquered = plan.chapters.every((c) => c.status === 'completed');
 
   $app.replaceChildren(
     h('div', { class: 'topbar' }, h('button', { onclick: () => showHome().catch(fail) }, '← 관제 센터'),
       h('h1', {}, '🌌 ' + galaxyOf(plan), h('small', { class: 'muted' }, plan.title))),
     h('div', { class: 'legend' }, Object.entries(LABELS).map(([k, v]) =>
       h('span', {}, h('i', { style: `background:${INK[k]}` }), v)),
-      h('span', {}, `정복 기준: 탐사 내용 검토 ${Math.round(view.pass_ratio * 100)}%`)),
+      h('span', {}, `정복 기준: 탐사 내용 검토 ${Math.round(view.pass_ratio * 100)}%`),
+      extras.length > 0 && h('span', {}, h('i', { class: 'dash-line' }), `위성·갈래 ${extras.filter((x) => x.status === 'completed').length}/${extras.length} 정복 (본 항로 진도와 별도)`),
+      conquered && h('button', { class: 'primary small-btn', onclick: () => nextGoals(view, side) }, '🌠 다음 목표 추천')),
     h('div', { class: 'proj-view' }, graph, side));
 
-  const byId = Object.fromEntries(plan.chapters.map((c) => [c.id, c]));
-  const stage = stagesOf(plan.chapters);
+  const byId = Object.fromEntries(all.map((c) => [c.id, c]));
+  const stage = stagesOf(all);
   const face = '"Segoe UI", "Malgun Gothic", sans-serif';
   const nodes = new vis.DataSet(plan.chapters.map((c, i) => ({
     id: c.id, shape: 'image', image: planetImage(c, stage[c.id], false),
@@ -338,13 +392,23 @@ async function showProject(pid, selectId) {
     widthConstraint: { maximum: 210 },
     font: { multi: 'html', face, size: 12, color: c.status === 'locked' ? '#77759a' : '#b9b6dc', strokeWidth: 0, background: 'rgba(12,13,38,.85)',
       bold: { face, size: 16, color: c.status === 'locked' ? '#8f8db5' : c.status === 'completed' ? INK.completed : '#ffffff' } },
-  })));
-  const edges = new vis.DataSet(plan.chapters.flatMap((c) =>
-    c.prerequisites.map((p) => ({ from: p, to: c.id, arrows: 'to' }))));
+  })).concat(extras.map((c) => ({ // 위성은 작게, 갈래는 중간 크기. 번호 없이 표시
+    id: c.id, shape: 'image', image: planetImage(c, stage[c.id], false), size: c.kind === 'satellite' ? 20 : 28,
+    label: `<b>${c.kind === 'satellite' ? '🛰 ' : '↳ '}${esc(planetOf(c))}</b>${c.status === 'completed' ? ' · 정복' : ''}`,
+    widthConstraint: { maximum: 170 },
+    font: { multi: 'html', face, size: 11, color: '#9fe6ff', strokeWidth: 0, background: 'rgba(12,13,38,.85)',
+      bold: { face, size: 13, color: c.status === 'completed' ? INK.completed : '#bfefff' } },
+  }))));
+  const extraEdge = { dashes: [3, 6], color: { color: 'rgba(90,216,255,.55)', hover: '#5ad8ff', highlight: '#ffffff' } };
+  const edges = new vis.DataSet([
+    ...plan.chapters.flatMap((c) => c.prerequisites.map((p) => ({ from: p, to: c.id, arrows: 'to' }))),
+    ...extras.flatMap((c) => [...(c.parent ? [c.parent] : []), ...c.prerequisites]
+      .filter((p) => byId[p]).map((p) => ({ from: p, to: c.id, arrows: 'to', ...extraEdge }))),
+  ]);
   network = new vis.Network(graph, { nodes, edges }, {
     layout: { hierarchical: { direction: 'UD', sortMethod: 'directed', levelSeparation: 220, nodeSpacing: 260 } },
     physics: false, interaction: { hover: true },
-    edges: { color: { color: 'rgba(169,159,255,.4)', hover: '#a99fff', highlight: '#ffffff' }, width: 1.6, dashes: [5, 7], smooth: { type: 'cubicBezier' } },
+    edges: { color: { color: 'rgba(169,159,255,.4)', hover: '#a99fff', highlight: '#ffffff' }, width: 1.6, dashes: false, smooth: { type: 'cubicBezier' } },
   });
 
   let current = null;
@@ -353,23 +417,72 @@ async function showProject(pid, selectId) {
     if (current) nodes.update({ id: current, image: planetImage(byId[current], stage[current], false) });
     nodes.update({ id, image: planetImage(c, stage[id], true) });
     current = id;
-    side.replaceChildren(
+    const topic = h('input', { type: 'text', placeholder: '예) pivot_table은 groupby와 뭐가 다르지?' });
+    const more = (kind) => (topic.value.trim() ? exploreMore(pid, c.id, topic.value, kind, view) : topic.focus());
+    fill(side,
+      c.kind && h('span', { class: 'badge extra-badge' }, c.kind === 'satellite' ? '🛰 위성 행성 · 자유 탐사' : '↳ 갈래 항로 · 자유 탐사'),
       h('span', { class: 'badge', style: `background:${COLORS[c.status]};color:${INK[c.status]}` }, '● ' + LABELS[c.status]),
       h('h2', {}, '🪐 ' + planetOf(c)), c.motto && h('p', { class: 'motto' }, c.motto),
       h('p', { class: 'chapter-name' }, `📘 ${c.title}`), h('p', {}, c.description),
       h('p', { class: 'muted' }, `난이도 ${c.difficulty}/5 · 약 ${c.estimated_hours}시간` +
         (c.attempts ? ` · 시도 ${c.attempts}회 · 최고 ${Math.round(c.best_ratio * 100)}%` : '')),
-      c.prerequisites.length ? h('p', {}, '🛸 경유 행성: ', c.prerequisites.map((p) => byId[p] && planetOf(byId[p])).join(', ')) : h('p', { class: 'muted' }, '🛸 첫 번째 착륙지'),
+      c.kind ? h('p', { class: 'muted' }, `🪐 ${c.parent && byId[c.parent] ? `${planetOf(byId[c.parent])}에서 갈라짐` : '앞 행성에서 이어짐'} · 관심사: ${c.topic}`)
+        : c.prerequisites.length ? h('p', {}, '🛸 경유 행성: ', c.prerequisites.map((p) => byId[p] && planetOf(byId[p])).join(', ')) : h('p', { class: 'muted' }, '🛸 첫 번째 착륙지'),
       h('h4', {}, '세부 목차'), h('ul', {}, c.sections.map((s) => h('li', {}, s.title))),
       h('h4', {}, '완료 기준'), h('ul', {}, c.completion_criteria.map((s) => h('li', {}, s))),
       h('button', { class: 'primary', disabled: c.status === 'locked',
         onclick: async () => { await playLanding({ color: TONES[c.status][1] }); showLearn(pid, c.id); } },
-        c.status === 'locked' ? '경유 행성을 먼저 정복하세요' : c.attempts ? '🛬 다시 착륙하기' : '🛬 착륙하기'));
+        c.status === 'locked' ? '경유 행성을 먼저 정복하세요' : c.attempts ? '🛬 다시 착륙하기' : '🛬 착륙하기'),
+      h('div', { class: 'explore-box' },
+        h('h4', {}, '🔭 이 행성에서 더 탐사하기'),
+        h('p', { class: 'muted small' }, `궁금해진 개념·더 깊이 볼 주제·다음 목표를 적어 주세요. 위성·갈래는 이 은하에 ${extras.length}/${view.max_extras}개 붙었어요.`),
+        topic,
+        h('div', { class: 'explore-btns' },
+          h('button', { title: '개념 하나를 다루는 짧은 챕터', onclick: () => more('satellite') }, '🛰 위성 행성'),
+          h('button', { title: '이 은하에서 갈라지는 몇 개의 챕터', onclick: () => more('branch') }, '↳ 갈래 항로'),
+          h('button', { title: '배운 내용을 선수 지식으로 넘겨 새 목표로', onclick: () => more('galaxy') }, '🌌 새 은하'))));
   };
   network.on('click', (p) => { if (p.nodes[0]) select(p.nodes[0]); });
   network.once('afterDrawing', () => network?.fit()); // 라벨까지 다 들어오게 첫 화면을 맞춘다
-  const first = selectId || plan.chapters.find((c) => c.status !== 'completed' && c.status !== 'locked')?.id || plan.chapters[0].id;
+  const first = (selectId && byId[selectId] ? selectId : null) || plan.chapters.find((c) => c.status !== 'completed' && c.status !== 'locked')?.id || plan.chapters[0].id;
   select(first);
+}
+
+// ---------------------------------------------------------------- 새 관심사 이어 가기
+// kind: satellite(개념 하나, 짧은 챕터) | branch(갈래 항로, 몇 개 챕터) | galaxy(새 은하)
+async function exploreMore(pid, parent, topic, kind, view) {
+  topic = topic.trim();
+  if (kind === 'galaxy') {
+    try { view = view || await api('/projects/' + pid); } catch (e) { return fail(e); }
+    return newGalaxyFrom(view.plan, topic);
+  }
+  try {
+    const r = await waitJob(() => api(`/projects/${pid}/extras`, { method: 'POST', body: { parent, topic, kind } }),
+      kind === 'satellite' ? '위성 행성을 띄우는 중입니다' : '갈래 항로를 그리는 중입니다',
+      `"${topic}" · 기존 행성과 목차가 겹치지 않게, 모자란 선행 지식은 위성으로 먼저 넣어요`);
+    if (r.cancelled) return;
+    toast(`🛰 새 행성 ${r.added}개가 지도에 붙었어요. 본 항로 진도와는 따로 셉니다.`, 'info');
+    showProject(pid, r.first);
+  } catch (e) { fail(e); }
+}
+
+// 은하에서 배운 내용을 선수 지식으로 넘겨 새 탐사 화면을 연다
+function newGalaxyFrom(plan, goal) {
+  const done = [...plan.chapters, ...(plan.extras || [])].filter((c) => c.status === 'completed');
+  const learned = done.map((c) => `- ${c.title}: ${c.sections.map((s) => s.title).join(', ')}`).join('\n');
+  showNew({ goal, background: `${plan.background}\n\n[먼저 탐사한 "${galaxyOf(plan)}"에서 이미 배운 것 — 다시 가르치지 않아도 됨]\n${learned || '- (아직 정복한 행성 없음)'}` });
+}
+
+// 은하를 완주하면 이어 갈 만한 다음 목표 2~3개를 추천한다
+async function nextGoals(view, side) {
+  try {
+    const r = await waitJob(() => api(`/projects/${view.id}/next-goals`, { method: 'POST' }),
+      '다음 목적지를 찾는 중입니다', '배운 내용을 바탕으로 이어 갈 목표를 고르고 있어요');
+    side.replaceChildren(h('h2', {}, '🌠 다음 목표 추천'),
+      h('p', { class: 'muted' }, '고르면 이 은하에서 배운 내용을 선수 지식으로 넘겨 새 탐사를 준비해요.'),
+      r.goals.map((g) => h('div', { class: 'card goal-card' }, h('b', {}, g.goal), h('p', { class: 'muted small' }, g.why),
+        h('button', { class: 'primary', onclick: () => newGalaxyFrom(view.plan, g.goal) }, '🌌 이 목표로 새 은하'))));
+  } catch (e) { fail(e); }
 }
 
 // ---------------------------------------------------------------- 학습 화면
@@ -378,7 +491,8 @@ async function showLearn(pid, cid, tab = 'lecture') {
   if (network) { network.destroy(); network = null; }
   let view;
   try { view = await api('/projects/' + pid); } catch (e) { return fail(e); }
-  const c = view.plan.chapters.find((x) => x.id === cid);
+  const c = [...view.plan.chapters, ...(view.plan.extras || [])].find((x) => x.id === cid);
+  if (!c) return showProject(pid);
 
   if (!c.has_lecture) {
     try {
@@ -411,14 +525,46 @@ async function showLearn(pid, cid, tab = 'lecture') {
 }
 
 function lectureTab(body, pid, c) {
-  body.append(h('iframe', { src: `/api/projects/${pid}/chapters/${c.id}/lecture.html`,
-    sandbox: 'allow-popups allow-popups-to-escape-sandbox' }));
+  // allow-same-origin: 고른 글자를 읽어 "이 개념 더 탐사하기"를 띄우려고. 스크립트는 여전히 막는다.
+  const frame = h('iframe', { src: `/api/projects/${pid}/chapters/${c.id}/lecture.html`,
+    sandbox: 'allow-same-origin allow-popups allow-popups-to-escape-sandbox' });
+  const pop = h('div', { class: 'explore-pop', hidden: true });
+  frame.addEventListener('load', () => {
+    const doc = frame.contentDocument;
+    if (!doc) return;
+    doc.addEventListener('mousedown', () => { pop.hidden = true; });
+    doc.addEventListener('mouseup', () => setTimeout(() => {
+      const sel = doc.getSelection();
+      const text = sel.toString().replace(/\s+/g, ' ').trim();
+      if (text.length < 2 || text.length > 80 || !sel.rangeCount) return;
+      const r = sel.getRangeAt(0).getBoundingClientRect();
+      const f = frame.getBoundingClientRect(), b = body.getBoundingClientRect();
+      fill(pop, h('b', {}, `🔭 "${text}" 더 탐사하기`),
+        h('button', { onclick: () => { pop.hidden = true; exploreMore(pid, c.id, text, 'satellite'); } }, '🛰 위성 행성'),
+        h('button', { onclick: () => { pop.hidden = true; exploreMore(pid, c.id, text, 'branch'); } }, '↳ 갈래 항로'));
+      pop.style.left = `${Math.max(8, f.left - b.left + r.left)}px`;
+      pop.style.top = `${f.top - b.top + r.bottom + 8}px`;
+      pop.hidden = false;
+    }));
+  });
+  body.append(frame, pop);
+  const tutor = tutorPanel(body, pid, c, true);
+  if (tutor.hasHistory) tutor.open(); // 이어서 교신하던 대화면 열어 둔다
+}
+
+// 관제 AI 대화창. 탐사 기록·검토 화면이 같이 쓴다. fab이면 오른쪽 아래 호출 버튼을 둔다.
+function tutorPanel(body, pid, c, fab) {
   // 탭을 옮기거나 새로고침해도 대화가 남게 챕터별로 저장한다
   const chatKey = `chat:${pid}:${c.id}`;
   const history = saved(chatKey, []);
-  const botMsg = (m) => { const d = h('div', { class: 'msg bot' }); d.innerHTML = md(m.view || m.content); return d; };
-  const log = h('div', { class: 'log' }, h('div', { class: 'msg bot' }, '관제 센터입니다. 탐사 기록을 읽다가 막히는 부분을 교신해 주세요.'),
-    history.map((m) => (m.role === 'user' ? h('div', { class: 'msg user' }, m.content) : botMsg(m))));
+  // 답 아래에 "이 주제로 위성 행성 만들기". 주제는 그 답을 부른 질문
+  const botMsg = (m, question) => {
+    const d = h('div', { class: 'msg bot' }); d.innerHTML = md(m.view || m.content);
+    if (question) d.append(h('button', { class: 'msg-act', onclick: () => exploreMore(pid, c.id, question, 'satellite') }, '🛰 이 주제로 위성 행성 만들기'));
+    return d;
+  };
+  const log = h('div', { class: 'log' }, h('div', { class: 'msg bot' }, '관제 센터입니다. 막히는 부분을 교신해 주세요.'),
+    history.map((m, i) => (m.role === 'user' ? h('div', { class: 'msg user' }, m.content) : botMsg(m, history[i - 1]?.content))));
   const input = h('input', { type: 'text', placeholder: '관제 AI에게 보낼 교신' });
   const send = h('button', { class: 'primary', type: 'submit' }, '송신');
   const panel = h('div', { class: 'chat', hidden: true },
@@ -435,23 +581,25 @@ function lectureTab(body, pid, c) {
       try {
         const r = await waitJob(() => api(`/projects/${pid}/chapters/${c.id}/chat`,
           { method: 'POST', body: { message: text, history: history.map(({ role, content }) => ({ role, content })) } }));
-        history.push({ role: 'user', content: text }, { role: 'assistant', content: r.reply, view: r.view });
+        const m = { role: 'assistant', content: r.reply, view: r.view };
+        history.push({ role: 'user', content: text }, m);
         save(chatKey, history);
-        wait.className = 'msg bot'; wait.innerHTML = md(r.view || r.reply);
+        const d = botMsg(m, text); wait.replaceWith(d);
+        log.scrollTop = d.offsetTop - 12; // 답의 첫머리가 보이게
       } catch (e) { wait.className = 'msg bot err'; wait.textContent = '오류: ' + e.message; }
-      send.disabled = false; log.scrollTop = wait.offsetTop - 12; input.focus(); // 답의 첫머리가 보이게
+      send.disabled = false; input.focus();
     } }, input, send));
-  const fab = h('button', { class: 'primary fab', onclick: () => toggle(true) }, '📡 관제 AI 호출');
-  function toggle(open) { panel.hidden = !open; fab.hidden = open; if (open) input.focus(); }
-  body.append(panel, fab);
-  if (history.length) toggle(true); // 이어서 교신하던 대화면 열어 둔다
-  log.scrollTop = log.scrollHeight;
+  const btn = fab && h('button', { class: 'primary fab', onclick: () => toggle(true) }, '📡 관제 AI 호출');
+  function toggle(open) { panel.hidden = !open; if (btn) btn.hidden = open; if (open) { input.focus(); log.scrollTop = log.scrollHeight; } }
+  body.append(...[panel, btn].filter(Boolean));
+  return { open: () => toggle(true), hasHistory: history.length > 0 };
 }
 
 // ---------------------------------------------------------------- 탐사 내용 검토(퀴즈)
 async function quizTab(body, pid, c, view) {
   const pane = h('div', { class: 'pane' });
   body.append(pane);
+  const tutor = tutorPanel(body, pid, c, false);
   const base = `/projects/${pid}/chapters/${c.id}`;
 
   const generate = async () => {
@@ -468,13 +616,14 @@ async function quizTab(body, pid, c, view) {
     const nM = q.multiple_choice.length;
     const items = [...q.multiple_choice.map((m) => ({ kind: 'mcq', ...m })),
       ...q.short_answer.map((s) => ({ kind: 'short', ...s }))];
-    // 작성 중인 답은 퀴즈별로 저장해 탭을 옮겨도 남게 한다(채점하면 지움)
+    // 작성 중인 답·다시 볼 표시는 퀴즈별로 저장해 페이지·탭을 옮겨도 남게 한다(채점하면 지움)
     const ansKey = 'quizAns:' + q.id;
     const st = saved(ansKey, {});
     const mcqAns = st.mcq || new Array(nM).fill(null);
     const shortAns = st.short || q.short_answer.map(() => '');
-    let idx = st.idx || 0;
-    const keep = () => save(ansKey, { mcq: mcqAns, short: shortAns, idx });
+    const flags = st.flag || [];
+    let idx = st.idx || 0; // 지금 페이지에 있는 문항 하나
+    const keep = () => save(ansKey, { mcq: mcqAns, short: shortAns, flag: flags, idx });
 
     const submit = async () => {
       const blank = mcqAns.filter((a) => a == null).length + shortAns.filter((a) => !a.trim()).length;
@@ -489,42 +638,89 @@ async function quizTab(body, pid, c, view) {
     };
 
     const answered = (i) => (i < nM ? mcqAns[i] != null : shortAns[i - nM].trim() !== '');
+    const side = h('aside', { class: 'quiz-side' });
+    pane.classList.add('wide');
 
-    function show() {
-      const it = items[idx];
-      const last = idx === items.length - 1;
+    // 오른쪽 패널: 문항 번호(푼·안 푼·다시 볼), 섹션별 진행률, 보기 전환, 관제 AI, 전송
+    function drawSide(page) {
+      const secs = [];
+      items.forEach((it, i) => {
+        const name = it.section || '전체';
+        let g = secs.find((x) => x.name === name);
+        if (!g) secs.push(g = { name, items: [] });
+        g.items.push(i);
+      });
+      const multi = saved('quizView', 'multi') === 'multi';
+      fill(side,
+        h('div', { class: 'qgrid' }, items.map((_, i) => h('button', {
+          class: 'qn' + (answered(i) ? ' done' : '') + (flags[i] ? ' flag' : '') + (page.includes(i) ? ' on' : ''),
+          title: `${i + 1}번 · ${answered(i) ? '답함' : '안 답함'}${flags[i] ? ' · 다시 볼 문항' : ''}`,
+          onclick: () => { idx = i; keep(); show(i); } }, String(i + 1)))),
+        h('div', { class: 'qlegend muted small' }, h('span', { class: 'qn done' }, ''), '답함 ', h('span', { class: 'qn' }, ''), '안 답함 ',
+          h('span', { class: 'qn flag' }, ''), '다시 볼'),
+        h('div', { class: 'sec-prog' }, h('h4', {}, '섹션별 진행률'), secs.map((g) => {
+          const n = g.items.filter(answered).length;
+          return h('div', { class: 'sp' }, h('div', { class: 'small' }, h('span', {}, g.name), h('b', {}, ` ${n}/${g.items.length}`)),
+            h('div', { class: 'bar' }, h('i', { style: `width:${(n / g.items.length) * 100}%` })));
+        })),
+        h('div', { class: 'view-toggle' },
+          h('button', { class: multi ? 'on' : '', onclick: () => { save('quizView', 'multi'); show(); } }, '여러 문항'),
+          h('button', { class: multi ? '' : 'on', onclick: () => { save('quizView', 'single'); show(); } }, '한 문항씩')),
+        h('div', { class: 'font-size' }, h('span', { class: 'muted small' }, '글자 크기'),
+          h('button', { title: '작게', onclick: () => { setQfs(-1); drawSide(page); } }, '가-'),
+          h('b', { class: 'small' }, `${saved('qfs', 16)}px`),
+          h('button', { title: '크게', onclick: () => { setQfs(1); drawSide(page); } }, '가+')),
+        h('button', { onclick: () => tutor.open() }, '📡 관제 AI 호출'),
+        h('button', { class: 'primary', onclick: submit }, '📡 관제 센터로 전송'));
+    }
+
+    function qBox(i, page) {
+      const it = items[i];
       let input;
       if (it.kind === 'mcq') {
         input = it.choices.map((ch, j) => h('label', { class: 'choice' },
-          h('input', { type: 'radio', name: 'm' + idx, checked: mcqAns[idx] === j,
-            onchange: () => { mcqAns[idx] = j; keep(); nav(); } }), ' ', inline(ch)));
+          h('input', { type: 'radio', name: 'm' + i, checked: mcqAns[i] === j,
+            onchange: () => { mcqAns[i] = j; idx = i; keep(); drawSide(page); } }), ' ', inline(ch)));
       } else {
-        input = h('textarea', { oninput: (e) => { shortAns[idx - nM] = e.target.value; keep(); nav(); } });
-        input.value = shortAns[idx - nM];
+        input = h('textarea', { oninput: (e) => { shortAns[i - nM] = e.target.value; idx = i; keep(); drawSide(page); } });
+        input.value = shortAns[i - nM];
       }
-      const navBox = h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;margin:12px 0' });
-      function nav() {
-        fill(navBox, items.map((_, i) => h('button', {
-          style: `min-width:36px;padding:4px 8px;${i === idx ? 'outline:2px solid var(--ok);' : ''}${answered(i) ? 'opacity:1' : 'opacity:.5'}`,
-          title: answered(i) ? '답함' : '안 답함',
-          onclick: () => { idx = i; keep(); show(); } }, String(i + 1))));
-      }
-      nav();
-      fill(pane,
-        h('h2', {}, `🔭 ${planetOf(c)} 탐사 내용 검토`),
-        h('p', { class: 'muted' }, `객관식 ${nM}문항(각 1점) + 주관식 ${q.short_answer.length}문항(각 2점) · 통과 ${Math.round(view.pass_ratio * 100)}%`),
-        navBox,
-        h('div', { class: 'q' },
-          h('div', { class: 'muted' }, `${idx + 1} / ${items.length} · ${it.kind === 'mcq' ? '객관식' : '주관식'}${it.difficulty ? ` · 난이도 ${it.difficulty}/10` : ''}`),
-          h('h4', {}, `${idx + 1}. `, inline(it.question)),
-          input),
-        h('div', { style: 'display:flex;gap:10px;margin-top:12px' },
-          h('button', { disabled: idx === 0, onclick: () => { idx--; keep(); show(); } }, '← 이전'),
-          last ? h('button', { class: 'primary', onclick: submit }, '📡 관제 센터로 전송')
-            : h('button', { class: 'primary', onclick: () => { idx++; keep(); show(); } }, '다음 →')));
-      pane.scrollTop = 0;
-      if (it.kind === 'short') input.focus();
+      const flag = h('button', { class: 'flag-btn' + (flags[i] ? ' on' : ''), onclick: () => {
+        flags[i] = !flags[i]; keep(); flag.className = 'flag-btn' + (flags[i] ? ' on' : '');
+        flag.textContent = flags[i] ? '🚩 다시 볼 문항' : '🏳 다시 볼 문항 표시'; drawSide(page);
+      } }, flags[i] ? '🚩 다시 볼 문항' : '🏳 다시 볼 문항 표시');
+      return h('div', { class: 'q card', id: 'q' + i },
+        h('div', { class: 'qhead muted' }, `${i + 1} / ${items.length} · ${it.kind === 'mcq' ? '객관식' : '주관식'}${it.difficulty ? ` · 난이도 ${it.difficulty}/10` : ''}`, flag),
+        h('h4', {}, `${i + 1}. `, qtext(it.question)),
+        input);
     }
+
+    // focus: 번호를 눌러 온 문항(그 문항으로 스크롤)
+    function show(focus) {
+      if (!pane.isConnected) return;
+      const pages = quizPages(items, !NARROW.matches && saved('quizView', 'multi') === 'multi');
+      const pi = Math.max(0, pages.findIndex((p) => p.includes(idx)));
+      const page = pages[pi];
+      const go = (k) => { idx = pages[k][0]; keep(); show(); };
+      const sec = items[page[0]].section;
+      fill(pane, h('div', { class: 'quiz-layout' },
+        h('div', { class: 'quiz-main' },
+          h('h2', {}, `🔭 ${planetOf(c)} 탐사 내용 검토`),
+          h('p', { class: 'muted' }, `객관식 ${nM}문항(각 1점) + 주관식 ${q.short_answer.length}문항(각 2점) · 통과 ${Math.round(view.pass_ratio * 100)}%`),
+          sec && h('div', { class: 'sec-label' }, `📘 ${sec}`),
+          page.map((i) => qBox(i, page)),
+          h('div', { class: 'qnav' },
+            h('button', { disabled: pi === 0, onclick: () => go(pi - 1) }, '← 이전'),
+            h('span', { class: 'muted small' }, `${pi + 1} / ${pages.length} 페이지`),
+            pi === pages.length - 1 ? h('button', { class: 'primary', onclick: submit }, '📡 관제 센터로 전송')
+              : h('button', { class: 'primary', onclick: () => go(pi + 1) }, '다음 →'))),
+        side));
+      drawSide(page);
+      if (focus != null) document.getElementById('q' + focus)?.scrollIntoView({ block: 'nearest' });
+      else pane.scrollTop = 0;
+      const ta = pane.querySelector('textarea'); if (ta && page.length === 1) ta.focus();
+    }
+    NARROW.onchange = () => show(); // 창 너비가 980px를 넘나들면 배치를 바꾼다
     show();
   }
 
@@ -532,6 +728,7 @@ async function quizTab(body, pid, c, view) {
     const pct = Math.round(r.ratio * 100);
     const fb = r.feedback;
     const next = view.plan.chapters.filter((x) => x.prerequisites.includes(c.id));
+    pane.classList.remove('wide');
     fill(pane, 
       fromHistory && h('div', { style: 'display:flex;gap:10px;align-items:center;margin-bottom:12px' },
         h('button', { onclick: renderHistory }, '← 검토 일지'),
@@ -555,11 +752,11 @@ async function quizTab(body, pid, c, view) {
           next.length ? '🚀 다음 행성으로 →' : '🗺 행성 지도로')),
       h('h3', {}, '문항별 검토 결과'),
       r.mcq.map((m) => h('div', { class: 'q' },
-        h('h4', {}, `${m.index + 1}. ${m.correct ? '✅' : '❌'} `, inline(m.question)),
+        h('h4', {}, `${m.index + 1}. ${m.correct ? '✅' : '❌'} `, qtext(m.question)),
         m.choices.map((ch, j) => h('div', { class: 'choice ' + (j === m.answer_index ? 'right' : j === m.chosen ? 'wrong' : '') }, inline(ch))),
         h('div', { class: 'muted' }, '해설: ', inline(m.explanation)))),
       r.short.map((s) => h('div', { class: 'q' },
-        h('h4', {}, `${r.mcq.length + s.index + 1}. (${s.score}/2점) `, inline(s.question)),
+        h('h4', {}, `${r.mcq.length + s.index + 1}. (${s.score}/2점) `, qtext(s.question)),
         h('div', {}, h('b', {}, '내 답: '), s.student_answer || '(빈 답)'),
         h('div', {}, h('b', {}, '모범 답안: '), inline(s.model_answer)),
         h('div', { class: 'muted' }, inline(s.comment)))));
@@ -581,6 +778,7 @@ async function quizTab(body, pid, c, view) {
   async function renderHistory() {
     let list = [];
     try { list = await api(base + '/results'); } catch (e) { return fail(e); }
+    pane.classList.remove('wide');
     fill(pane,
       h('h2', {}, `🗂 ${planetOf(c)} 검토 일지`),
       h('div', { style: 'display:flex;gap:10px;margin-bottom:16px' },
@@ -619,6 +817,7 @@ async function boot() {
       return showLearn(p.pid, p.cid, p.kind === 'quiz' ? 'quiz' : 'lecture');
     } catch (e) { localStorage.removeItem('pendingJob'); fail(e); }
   }
-  return showHome();
+  await showHome();
+  if (!saved('guideSeen', false)) showGuide();
 }
 boot().catch(fail);

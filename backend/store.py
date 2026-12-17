@@ -170,6 +170,14 @@ def chapter_status(plan: dict, progress: dict) -> dict[str, str]:
     return status
 
 
+def extra_status(progress: dict, cid: str) -> str:
+    """위성·갈래 행성은 자유 탐사라 잠기지 않는다. 본 항로 진도(chapter_status)와 따로 센다."""
+    p = progress["chapters"].get(cid, {})
+    if p.get("best_ratio", 0) >= PASS_RATIO:
+        return "completed"
+    return "in_progress" if p.get("attempts") else "available"
+
+
 def list_projects() -> list[dict]:
     out = []
     for d in sorted(PROJECTS.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):

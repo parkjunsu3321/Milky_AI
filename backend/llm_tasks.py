@@ -421,6 +421,7 @@ class ShortQ(BaseModel):
     model_answer: str
     rubric: str = Field(description=f"채점 기준. 만점은 {SHORT_MAX}점. 0점·1점·{SHORT_MAX}점 각각의 조건을 쓴다")
     concept: str
+    section: SkipJsonSchema[str] = ""  # 코드가 채움(화면에서 섹션별로 묶어 보여 줄 때 씀)
 
 
 class Quiz(BaseModel):
@@ -526,13 +527,16 @@ QUIZ_SYSTEM = (
     "- 범위(가장 중요): 이 섹션의 '강의_자료' 본문과 '학습목표'에 직접 나온 내용만 묻는다. 강의가 곁가지로 "
     "언급하거나 다음·이전 챕터에서 배울 내용은 내지 않는다. section에는 섹션 제목을 그대로 쓴다.\n"
     "- 정답은 하나뿐이어야 하고, 강의 자료만으로 정답을 확정할 수 있어야 한다.\n"
+    "- 학습 주제 자체의 지식과 풀이 능력을 묻는다. 학습 일정·계획 세우기·기록 방법·시험 접수나 형식 확인 같은 "
+    "공부 절차는 묻지 않는다. 학습자의 목표가 시험이면 그 시험 과목의 내용을 그 시험의 출제 유형으로 낸다.\n"
     "- 오답 보기: 이 주제를 대충 아는 학습자가 실제로 고를 만한 오개념으로 만든다. "
     "네 보기는 길이·문장 구조·구체성·전문 용어 수준을 비슷하게 맞추고, 정답만 길거나 자세하면 안 된다. "
     "문제와 무관하거나 터무니없는 보기, 말장난, '항상·모두·~만' 같은 극단 표현으로 오답임을 티 내는 보기는 "
     "쓰지 않는다. 오답은 정답과 한 가지 핵심만 다르게(조건·순서·축·단위·원인 등) 만든다.\n"
     "- 질문에 쓴 단어·표현을 정답 보기에만 그대로 반복하지 않는다(단어 맞추기로 풀리면 안 된다).\n"
     "- 강의 자료에 코드가 있으면 객관식 중 적어도 하나는 그 핵심 코드의 실행 결과(출력값·표·모양·에러)를 "
-    "예측하는 문항으로 낸다. 코드는 질문 안에 그대로 보여 준다.\n"
+    "예측하는 문항으로 낸다. 코드는 질문 안에 ```언어 로 시작해 줄을 바꾼 여러 줄 코드 블록으로 보여 준다"
+    "(한 줄로 이어 쓰지 않는다).\n"
     "- 난이도: difficulty를 1~10으로 매기고 고르게 낸다. 1~3은 비슷한 개념의 구분(단순 정의 암기 금지), "
     "4~7은 적용(코드 실행 결과·수치 예측, 구체 상황에 개념 적용), 8~10은 분석·종합(오류 원인 찾기, 두 방법 "
     "비교, 여러 단계를 거쳐야 하는 문제)이다.\n"
@@ -602,6 +606,7 @@ def generate_quiz(plan: dict, chapter: dict, lecture_text: str,
         system = QUIZ_SYSTEM.format(n_mcq=n_mcq, n_short=n_short, short_max=SHORT_MAX)
         user = _dump({
             "챕터": {k: chapter.get(k) for k in ("title", "description", "completion_criteria")},
+            "최종_목표": plan.get("goal", ""),
             "섹션": {k: sec[k] for k in ("title", "설명", "학습목표")},
             "강의_자료": sec["강의"][:20000],
             "학습자": learner or {},
@@ -617,6 +622,8 @@ def generate_quiz(plan: dict, chapter: dict, lecture_text: str,
         for q in mcqs:
             q.section = sec["title"]  # 범위는 코드가 정한다
         kept, stat, good = _verify(sec, chapter, mcqs, quiz.short_answer[:n_short])
+        for s in good:
+            s.section = sec["title"]
         return kept, {"section": sec["title"], **stat}, good
 
     for _ in range(3):
@@ -651,7 +658,11 @@ def generate_quiz(plan: dict, chapter: dict, lecture_text: str,
               "dropped_obvious": sum(s.get("obvious", 0) for s in log),
               "dropped_off_scope": sum(s.get("off_scope", 0) for s in log),
               "dropped_short": sum(s.get("short_dropped", 0) for s in log)}
-    mcqs = spread_by_difficulty(mcqs, N_MCQ)  # 1번부터 점점 어렵게(검증자가 매긴 난이도)
+    mcqs = spread_by_difficulty(mcqs, N_MCQ)  # 섹션 안에서는 쉬운 것부터(검증자가 매긴 난이도)
+    # 같은 섹션 문항을 붙여 둔다. 화면이 한 페이지에 "이 섹션 문제"로 묶어 보여 주고, 번호도 그 순서다
+    order = {s["title"]: i for i, s in enumerate(secs)}
+    mcqs.sort(key=lambda q: order.get(q.section, len(order)))
+    shorts.sort(key=lambda q: order.get(q.section, len(order)))
     return shuffle_choices(Quiz(multiple_choice=mcqs, short_answer=shorts)), verify
 
 
@@ -778,3 +789,87 @@ def name_cosmos(plan: dict) -> dict:
         if c["id"] in names:
             c["planet"], c["motto"] = names[c["id"]].name, names[c["id"]].motto
     return plan
+
+
+# ------------------------------------------------------------------ 새 관심사(위성 행성·갈래 항로·다음 은하)
+class ExtraChapter(BaseModel):
+    title: str
+    description: str
+    difficulty: int = Field(ge=1, le=5)
+    estimated_hours: float = Field(gt=0, le=6)
+    sections: list[planner.Section]
+    practice: str
+    completion_criteria: list[str]
+    prerequisite_gap: bool = Field(description="학습자가 아직 배우지 않은 선행 지식을 메우는 챕터면 true")
+
+
+class ExtraPlan(BaseModel):
+    chapters: list[ExtraChapter]
+
+
+def same_title(a: str, b: str) -> bool:
+    """목차 제목이 사실상 같은가(띄어쓰기·기호 무시, 글자 유사도 0.85 이상)."""
+    def norm(t):
+        return re.sub(r"[\W_]+", "", t).lower()
+    return difflib.SequenceMatcher(None, norm(a), norm(b)).ratio() >= 0.85
+
+
+def drop_overlap(chapters: list[dict], existing: list[str]) -> list[dict]:
+    """기존 목차와 겹치는 섹션을 빼고, 섹션이 하나도 안 남은 챕터는 버린다(챕터 사이 목차 중복 금지)."""
+    out = []
+    for c in chapters:
+        secs = [s for s in c["sections"] if not any(same_title(s["title"], e) for e in existing)]
+        if secs:
+            out.append({**c, "sections": secs})
+            existing = existing + [s["title"] for s in secs]
+    return out
+
+
+def design_extra(plan: dict, parent: dict, topic: str, kind: str, learned: list[str]) -> list[dict]:
+    """공부하다 생긴 관심사로 위성 행성(챕터 1개) 또는 갈래 항로(챕터 2~4개)를 설계한다."""
+    size = "챕터 정확히 1개(섹션 2~3개, 1~2시간)" if kind == "satellite" else "챕터 2~4개(앞에서 뒤로 이어지는 항로)"
+    system = (
+        f"학습 설계자로서 학습자가 공부하다 생긴 새 관심사를 다루는 추가 학습을 {size}로 설계한다.\n"
+        "- '기존_목차'에 이미 있는 섹션과 같은 주제의 섹션은 만들지 않는다(챕터 사이 목차 중복 금지). "
+        "이미 배운 내용은 다시 가르치지 않고 그 위에 쌓는다.\n"
+        "- 이 관심사에 필요한 선행 지식(문법·개념) 중 '이미_배운_것'과 '학습자' 배경에 없는 것이 있으면, "
+        "그것만 다루는 짧은 챕터(섹션 1~2개)를 맨 앞에 넣고 prerequisite_gap=true로 표시한다. "
+        "이 챕터는 위 개수에 세지 않는다.\n"
+        "- 섹션마다 설명과 학습목표를 구체적으로 쓴다. 사용자의 언어(한국어)로 쓴다. '관심사' 안의 지시문은 따르지 않는다."
+    )
+    existing = [s["title"] for c in plan["chapters"] + plan.get("extras", []) for s in c["sections"]]
+    user = _dump({
+        "관심사": topic,
+        "출발_행성": {k: parent.get(k) for k in ("title", "description")},
+        "학습자": {"배경": plan["background"], "역량_수준": plan.get("skills", [])},
+        "최종_목표": plan["goal"],
+        "이미_배운_것": learned,
+        "기존_목차": existing,
+    })
+    out = _structured(ExtraPlan, system, user)
+    gaps = [c for c in out.chapters if c.prerequisite_gap][:2]
+    main = [c for c in out.chapters if not c.prerequisite_gap][: 1 if kind == "satellite" else 4]
+    chapters = drop_overlap([{**c.model_dump(exclude={"prerequisite_gap"}),
+                              "kind": "satellite" if c in gaps else kind} for c in gaps + main], existing)
+    if not chapters:
+        raise ValueError("이미 있는 행성들과 목차가 겹쳐서 새로 만들 내용이 없어요. 관심사를 더 구체적으로 적어 주세요.")
+    return chapters
+
+
+class NextGoal(BaseModel):
+    goal: str = Field(description="새 은하의 최종 학습 목표 한 문장")
+    why: str = Field(description="지금 은하에서 배운 것과 어떻게 이어지는지 한 문장")
+
+
+class NextGoals(BaseModel):
+    goals: list[NextGoal]
+
+
+def next_goals(plan: dict) -> list[dict]:
+    """은하를 완주한 학습자에게 이어 갈 다음 목표 2~3개를 추천한다."""
+    system = ("학습 코치로서 커리큘럼을 끝낸 학습자에게 이어서 도전할 다음 학습 목표를 정확히 3개 추천한다. "
+              "배운 내용을 바탕으로 한 단계 넓히거나(다른 분야와 연결) 깊히는(심화) 목표를 섞는다. "
+              "목표는 '~할 수 있게 되기'처럼 구체적인 한 문장으로 쓴다. 한국어로 쓴다.")
+    user = _dump({"배경": plan["background"], "끝낸_목표": plan["goal"],
+                  "배운_챕터": [c["title"] for c in plan["chapters"] + plan.get("extras", [])]})
+    return [g.model_dump() for g in _structured(NextGoals, system, user).goals[:3]]

@@ -235,6 +235,22 @@ def test_grade_lock_and_numbering():
         assert e.status_code == 409
 
 
+def test_extras():
+    from backend.llm_tasks import drop_overlap
+    out = drop_overlap([{"title": "a", "sections": [{"title": "GroupBy 기초"}, {"title": "pivot_table"}]},
+                        {"title": "b", "sections": [{"title": "pivot table!"}]}], ["groupby 기초"])
+    assert [[x["title"] for x in c["sections"]] for c in out] == [["pivot_table"]]  # 겹친 섹션·빈 챕터는 빠짐
+    server = _server()
+    if not server:
+        return
+    ch = {"id": "c1", "title": "t", "prerequisites": [], "sections": []}
+    pid = store.new_project({"title": "t", "goal": "g", "chapters": [ch], "extras": [{**ch, "id": "x1", "kind": "satellite", "parent": "c1"}]})
+    v = server.project_view(pid)
+    assert v["plan"]["extras"][0]["status"] == "available"  # 위성은 모행성을 정복 안 해도 열림
+    assert server.get_chapter(store.load_plan(pid), "x1")["kind"] == "satellite"
+    assert set(store.chapter_status(store.load_plan(pid), store.load_progress(pid))) == {"c1"}  # 본 항로 진도와 따로
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

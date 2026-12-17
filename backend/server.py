@@ -79,7 +79,7 @@ def cancel_job(jid: str):
 
 # ------------------------------------------------------------------ 헬퍼
 def get_chapter(plan: dict, cid: str) -> dict:
-    for c in plan["chapters"]:
+    for c in plan["chapters"] + plan.get("extras", []):
         if c["id"] == cid:
             return c
     raise HTTPException(404, "챕터 없음")
@@ -92,18 +92,16 @@ def project_view(pid: str) -> dict:
         raise HTTPException(404, "프로젝트 없음")
     progress = store.load_progress(pid)
     status = store.chapter_status(plan, progress)
-    chapters = []
-    for c in plan["chapters"]:
+
+    def row(c: dict, st: str) -> dict:
         p = progress["chapters"].get(c["id"], {})
-        chapters.append({
-            **c,
-            "status": status[c["id"]],
-            "best_ratio": p.get("best_ratio", 0),
-            "attempts": len(p.get("attempts", [])),
-            "has_lecture": (store.project_dir(pid) / f'lecture_{c["id"]}.html').exists(),
-        })
-    return {"id": pid, "plan": {**plan, "chapters": chapters},
-            "pass_ratio": store.PASS_RATIO}
+        return {**c, "status": st, "best_ratio": p.get("best_ratio", 0),
+                "attempts": len(p.get("attempts", [])),
+                "has_lecture": (store.project_dir(pid) / f'lecture_{c["id"]}.html').exists()}
+    chapters = [row(c, status[c["id"]]) for c in plan["chapters"]]
+    extras = [row(c, store.extra_status(progress, c["id"])) for c in plan.get("extras", [])]
+    return {"id": pid, "plan": {**plan, "chapters": chapters, "extras": extras},
+            "pass_ratio": store.PASS_RATIO, "max_extras": MAX_EXTRAS}
 
 
 def lecture_files(pid: str, cid: str) -> tuple[Path, Path]:
@@ -180,6 +178,60 @@ def delete_project(pid: str):
     return {"ok": True}
 
 
+# ------------------------------------------------------------------ 새 관심사(위성 행성·갈래 항로)
+MAX_EXTRAS = 12  # 한 은하에 붙일 수 있는 위성·갈래 행성 수. 지도가 한 화면에 들어오게
+
+
+class Extra(BaseModel):
+    parent: str
+    topic: str
+    kind: str = "satellite"  # satellite(개념 하나) | branch(몇 개 챕터)
+
+
+@app.post("/api/projects/{pid}/extras")
+def make_extra(pid: str, body: Extra):
+    plan = store.load_plan(pid)
+    parent = get_chapter(plan, body.parent)
+    topic = body.topic.strip()[:300]
+    if not topic or body.kind not in ("satellite", "branch"):
+        raise HTTPException(400, "더 탐사할 주제를 적어 주세요.")
+    if len(plan.get("extras", [])) >= MAX_EXTRAS:
+        raise HTTPException(409, f"한 은하에는 위성·갈래 행성을 {MAX_EXTRAS}개까지 붙일 수 있어요. "
+                                 "더 넓히려면 새 은하로 출발해 보세요.")
+    progress = store.load_progress(pid)
+    learned = [c["title"] for c in plan["chapters"] + plan.get("extras", [])
+               if progress["chapters"].get(c["id"], {}).get("best_ratio", 0) >= store.PASS_RATIO]
+    key = f"extra:{pid}:{body.kind}:{topic}"
+
+    def work():
+        new = tasks.design_extra(plan, parent, topic, body.kind, learned)
+        if cancelled(key):
+            return {"cancelled": True}
+
+        def add(p):  # 만드는 동안 다른 위성이 붙었을 수 있어 잠금 안에서 최신 판에 붙인다
+            extras = p.setdefault("extras", [])
+            room = MAX_EXTRAS - len(extras)
+            prev = None
+            for c in new[:max(0, room)]:
+                made.append(c)
+                c.update(id="x" + uuid.uuid4().hex[:6], topic=topic, resources=[],
+                         parent=body.parent if prev is None else None,
+                         prerequisites=[prev] if prev else [])
+                extras.append(c)
+                prev = c["id"]
+        made: list[dict] = []
+        store.update_json(store.project_dir(pid) / "plan.json", add)
+        return {"first": made[0]["id"] if made else None, "added": len(made)}
+
+    return {"job": run_job(work, key)}  # 같은 주제를 두 번 눌러도 한 번만 만든다
+
+
+@app.post("/api/projects/{pid}/next-goals")
+def make_next_goals(pid: str):
+    plan = store.load_plan(pid)
+    return {"job": run_job(lambda: {"goals": tasks.next_goals(plan)}, f"next:{pid}")}
+
+
 # ------------------------------------------------------------------ 강의
 @app.post("/api/projects/{pid}/chapters/{cid}/lecture")
 def make_lecture(pid: str, cid: str, force: bool = False):
@@ -245,9 +297,10 @@ def sanitize(quiz: dict) -> dict:
     return {
         "id": quiz["id"],
         "multiple_choice": [{"question": q["question"], "choices": q["choices"],
-                             "difficulty": q.get("difficulty")}
+                             "difficulty": q.get("difficulty"), "section": q.get("section", "")}
                             for q in quiz["multiple_choice"]],
-        "short_answer": [{"question": q["question"]} for q in quiz["short_answer"]],
+        "short_answer": [{"question": q["question"], "section": q.get("section", "")}
+                         for q in quiz["short_answer"]],
     }
 
 
