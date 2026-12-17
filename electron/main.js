@@ -64,7 +64,7 @@ async function start() {
   await win.loadURL(origin + (health.keys ? '' : '/?nokeys=1'));
 }
 
-// 기본 메뉴(File·Edit·View·Window)를 한국어로. 기능은 Electron 기본 역할(role)을 그대로 쓴다.
+// 기본 메뉴(File·Edit·View)를 한국어로. 최소화·닫기는 창 오른쪽 위 버튼과 겹쳐 '창' 메뉴는 뺀다. 기능은 Electron 기본 역할(role)을 그대로 쓴다.
 function koreanMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: '파일', submenu: [{ role: 'quit', label: '끝내기' }] },
@@ -76,7 +76,6 @@ function koreanMenu() {
       { role: 'reload', label: '새로 고침' }, { role: 'toggleDevTools', label: '개발자 도구' }, { type: 'separator' },
       { role: 'resetZoom', label: '원래 크기' }, { role: 'zoomIn', label: '확대' }, { role: 'zoomOut', label: '축소' },
       { type: 'separator' }, { role: 'togglefullscreen', label: '전체 화면' }] },
-    { label: '창', submenu: [{ role: 'minimize', label: '최소화' }, { role: 'close', label: '닫기' }] },
   ]));
 }
 

@@ -680,7 +680,9 @@ async function quizTab(body, pid, c, view) {
       if (it.kind === 'mcq') {
         input = it.choices.map((ch, j) => h('label', { class: 'choice' },
           h('input', { type: 'radio', name: 'm' + i, checked: mcqAns[i] === j,
-            onchange: () => { mcqAns[i] = j; idx = i; keep(); drawSide(page); } }), ' ', inline(ch)));
+            // 선택된 보기를 다시 누르면 선택을 푼다(click 때 mcqAns는 아직 이전 값)
+            onclick: (e) => { if (mcqAns[i] === j) { e.target.checked = false; mcqAns[i] = null; } else mcqAns[i] = j;
+              idx = i; keep(); drawSide(page); } }), ' ', inline(ch)));
       } else {
         input = h('textarea', { oninput: (e) => { shortAns[i - nM] = e.target.value; idx = i; keep(); drawSide(page); } });
         input.value = shortAns[i - nM];

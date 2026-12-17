@@ -102,6 +102,10 @@ def test_quiz_helpers():
     # 유사 문항: 표현만 다른 것은 걸러지고, 코드만 다른 것은 남는다
     assert t.near_duplicate("내적 점수가 음수로 나왔다. 해석은?", "내적 점수 중 하나가 음수로 나왔다. 가장 타당한 해석은?")
     assert not t.near_duplicate('df.groupby("부서")["매출"].sum()의 결과는?', 'df.groupby("부서")["매출"].mean()의 결과는?')
+    # 코드를 가리키는데 코드가 없는 문항은 풀 수 없다
+    assert t.missing_code("8. 다음 프로그램의 출력은 무엇인가?")
+    assert not t.missing_code("다음 코드의 출력은?\n```python\nprint(1)\n```")
+    assert not t.missing_code("정렬 여부는 제약인가 조건인가?")
     # 섹션별 배분: 적게 가진 섹션부터, 고르게
     assert t.allocate(7, [0, 0, 0]) == [3, 2, 2] and t.allocate(3, [2, 0, 1]) == [0, 2, 1]
     assert t.balanced([[1, 2, 3], [4], [5, 6]], 4) == [1, 4, 5, 2]
