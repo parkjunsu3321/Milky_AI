@@ -2,7 +2,6 @@ fastapi
 uvicorn
 markdown
 networkx
-pyvis
 python-dotenv
 langchain-openai
 deepagents

@@ -25,7 +25,7 @@
 ## 구조
 
 ```
-main.py              딥에이전트 학습 플래너 (CLI로 단독 실행도 가능)
+main.py              딥에이전트 학습 플래너
 backend/
   server.py          FastAPI 로컬 서버 (127.0.0.1 전용)
   llm_tasks.py       강의·튜터·퀴즈·채점·약점 분석·은하/행성 이름 LLM 작업
@@ -56,7 +56,7 @@ EVAL_MODEL=...     # 선택, 강의 섹션 평가용 모델(없으면 MODEL)
 VERIFY_MODEL=...   # 선택, 퀴즈 문항 검증용 모델(없으면 MODEL)
 ```
 
-논문 근거로 넣은 기능(강의 평가·재작성, 문항 검증, 보충 강의, 숙달 기록, 튜터 힌트)과 그 근거는 `docs/논문_근거_수정계획.md`, 구현 설명은 `docs/수정_방법.html`에 있습니다. 저장된 결과로 효과 표를 만들려면 `python eval_report.py --data <데이터 폴더>`(결과: `docs/평가_결과.md`), LLM 없이 도는 검사는 `python tests/test_core.py`입니다.
+논문 근거로 넣은 기능(강의 평가·재작성, 문항 검증, 보충 강의, 숙달 기록, 튜터 힌트)과 그 근거는 `docs/논문_근거_수정계획.md`, 구현 설명은 `docs/수정_방법.html`에 있습니다. LLM 없이 도는 검사는 `python tests/test_core.py`입니다.
 
 ## 실행
 
@@ -80,14 +80,6 @@ $env:PYTHON = "python"; npm start
 ```
 
 학습 데이터는 Electron `userData` 폴더 아래 `data/`에 저장됩니다.
-
-**CLI로 학습 계획만 생성**
-
-```bash
-python main.py
-```
-
-배경 지식과 목표를 입력하면 `output/`에 `study_plan.json`, `study_graph.json`, `study_graph.html`이 생성됩니다.
 
 ## 주요 API
 

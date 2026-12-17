@@ -179,12 +179,6 @@ def test_concurrent_progress():
     assert sorted(store.load_progress(pid)["chapters"]["c1"]["attempts"]) == list(range(20))
 
 
-def test_eval_report():
-    import eval_report
-    md = eval_report.report(TMP)
-    assert "강의 품질" in md and "_기록 없음_" in md
-
-
 def test_lecture_title_and_answer():
     from backend.lecture_html import drop_dup_title
     assert drop_dup_title("## 1. 문자열과 기본 메서드\n본문", "문자열과 기본 메서드") == "본문"
