@@ -1,12 +1,13 @@
 """Electron 앱이 호출하는 로컬 API 서버 (127.0.0.1 전용)."""
 import os
+import secrets
 import threading
 import time
 import traceback
 import uuid
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -17,6 +18,17 @@ from .lecture_html import math_to_html, render
 
 ROOT = Path(__file__).resolve().parent.parent
 app = FastAPI()
+TOKEN = os.getenv("STUDY_TOKEN")  # Electron이 실행마다 만들어 요청 헤더로 넣는다. 없으면(테스트·개발) 검사 안 함
+
+
+@app.middleware("http")
+async def _auth(request: Request, call_next):
+    """같은 PC의 다른 프로그램이 포트를 찾아 API를 부르지 못하게 한다(health는 Electron 기동 확인용)."""
+    p = request.url.path
+    if TOKEN and p.startswith("/api/") and p != "/api/health" \
+            and not secrets.compare_digest(request.headers.get("x-study-token", ""), TOKEN):
+        return JSONResponse({"detail": "인증 필요"}, status_code=403)
+    return await call_next(request)
 
 
 @app.exception_handler(FileNotFoundError)  # 없는(지워진) 프로젝트 요청은 500 대신 404
@@ -45,6 +57,7 @@ def run_job(fn, key: str | None = None) -> str:
         JOBS[jid] = {"status": "running", "started": time.time(), "key": key, "cancel": False}
 
     def work():
+        _cur.jid = jid
         try:
             JOBS[jid].update(status="done", result=fn())
         except Exception as e:  # noqa: BLE001
@@ -55,8 +68,16 @@ def run_job(fn, key: str | None = None) -> str:
     return jid
 
 
-def cancelled(key: str) -> bool:
-    return any(j.get("key") == key and j.get("cancel") for j in JOBS.values())
+_cur = threading.local()
+
+
+def cancelled(key: str | None = None) -> bool:
+    """작업 스레드 안: 이 작업이 취소됐거나 시간이 지나 버려졌으면 True(뒤늦게 결과를 덮어쓰지 않게).
+    작업 밖: key로 아직 도는 작업 중 취소된 것이 있는지."""
+    j = JOBS.get(getattr(_cur, "jid", None))
+    if j is not None:
+        return j["cancel"] or not _alive(j)
+    return any(j.get("key") == key and j.get("cancel") and j["status"] == "running" for j in JOBS.values())
 
 
 @app.get("/api/jobs/{jid}")
@@ -158,7 +179,16 @@ def make_cosmos(pid: str):
     plan = store.load_plan(pid)
 
     def work():
-        store.write_json(store.project_dir(pid) / "plan.json", tasks.name_cosmos(plan))
+        named = tasks.name_cosmos(plan)
+        by = {c["id"]: c for c in named["chapters"]}
+
+        def merge(p):  # 이름만 최신 판에 넣는다(이름 짓는 동안 붙은 위성 등을 지우지 않게)
+            p["galaxy"] = named.get("galaxy", p.get("galaxy"))
+            for c in p["chapters"]:
+                for k in ("planet", "motto"):
+                    if k in by.get(c["id"], {}):
+                        c[k] = by[c["id"]][k]
+        store.update_json(store.project_dir(pid) / "plan.json", merge)
         return {"ok": True}
 
     return {"job": run_job(work)}
@@ -244,6 +274,8 @@ def make_lecture(pid: str, cid: str, force: bool = False):
             return {"cached": True}
         mistakes = store.mistake_stats(store.read_json(results_path(pid, cid), []))  # #6
         lec = tasks.generate_lecture(plan, chapter, learner_of(pid, plan, cid), mistakes).model_dump()
+        if cancelled():
+            return {"cancelled": True}
         with store.lock:  # JSON과 HTML이 같은 판이 되게 함께 쓴다
             store.write_json(jpath, lec)
             hpath.write_text(render(lec), encoding="utf-8")
@@ -259,10 +291,14 @@ def lecture_html(pid: str, cid: str):
     lec = store.read_json(jpath)
     if lec:  # 렌더링이 바뀌어도(수식 등) 예전 강의에 반영되게 매번 JSON에서 다시 그린다
         cp = store.load_progress(pid)["chapters"].get(cid, {})
-        return HTMLResponse(render(lec, passed=cp.get("best_ratio", 0) >= store.PASS_RATIO))
+        return HTMLResponse(render(lec, passed=cp.get("best_ratio", 0) >= store.PASS_RATIO), headers=NO_SCRIPT)
     if not hpath.exists():
         raise HTTPException(404)
-    return FileResponse(hpath, media_type="text/html")
+    return FileResponse(hpath, media_type="text/html", headers=NO_SCRIPT)
+
+
+# 강의는 LLM이 쓴 글이라 스크립트를 아예 못 돌게 한다(iframe 밖에서 직접 열어도)
+NO_SCRIPT = {"Content-Security-Policy": "script-src 'none'; object-src 'none'; base-uri 'none'"}
 
 
 # ------------------------------------------------------------------ 튜터
@@ -322,6 +358,8 @@ def make_quiz(pid: str, cid: str):
         quiz = q.model_dump()
         quiz["id"] = uuid.uuid4().hex[:8]
         quiz["verify"] = verify  # #2 검증 기록 (#8 측정용)
+        if cancelled():  # 시간 초과 뒤 다시 만든 퀴즈를 늦게 끝난 옛 작업이 덮지 않게
+            return {"cancelled": True}
         store.write_json(quiz_path(pid, cid), quiz)
         return sanitize(quiz)
 
@@ -365,6 +403,8 @@ def grade(pid: str, cid: str, body: Submission):
         mcq = []
         for i, q in enumerate(quiz["multiple_choice"]):
             chosen = body.mcq[i] if i < len(body.mcq) else None
+            if chosen is not None and not 0 <= chosen < len(q["choices"]):
+                chosen = None  # 범위 밖 번호는 무응답으로(기록을 읽다 IndexError 나지 않게)
             mcq.append({
                 "index": i, "question": q["question"], "choices": q["choices"],
                 "chosen": chosen, "answer_index": q["answer_index"],
@@ -400,17 +440,17 @@ def grade(pid: str, cid: str, body: Submission):
             cp["best_ratio"] = max(cp["best_ratio"], ratio)
             store.update_mastery(cp, items, fb["weaknesses"])  # #4 개념별 숙달·약점 누적
 
-        progress = store.update_progress(pid, record)
-        attempt = len(progress["chapters"][cid]["attempts"])
-
-        def lock_quiz(q):  # 채점한 퀴즈는 잠근다. 재응시는 새 문항으로만
-            if q and q["id"] == quiz["id"]:
-                q["graded"] = True
-        store.update_json(quiz_path(pid, cid), lock_quiz)
-
-        # 시험 기록: 채점 결과 전체(문항·내 답·해설·피드백)를 시도마다 남긴다
+        # 퀴즈 잠금·진도·시험 기록을 한 잠금 안에서: 이미 잠긴 퀴즈면(시간 초과 뒤 재채점 등) 두 번 세지 않는다
         entry = {"id": uuid.uuid4().hex[:8], "quiz_id": quiz["id"], "time": time.time(), **result}
-        store.update_json(results_path(pid, cid), lambda h: h.append(entry), [])
+        with store.lock:
+            cur = store.read_json(quiz_path(pid, cid))
+            if cancelled() or not cur or cur["id"] != quiz["id"] or cur.get("graded"):
+                raise RuntimeError("이미 채점했거나 바뀐 검토입니다. 기록을 확인해 주세요.")
+            cur["graded"] = True  # 채점한 퀴즈는 잠근다. 재응시는 새 문항으로만
+            store.write_json(quiz_path(pid, cid), cur)
+            progress = store.update_progress(pid, record)
+            store.update_json(results_path(pid, cid), lambda h: h.append(entry), [])
+        attempt = len(progress["chapters"][cid]["attempts"])
 
         # #3 통과 못 하면 보충 강의를 뒤에서 따로 만든다(채점 응답은 바로 돌려줌)
         if not result["passed"] and fb["weaknesses"]:

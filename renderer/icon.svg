@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <radialGradient id="sky" cx="35%" cy="30%" r="80%">
+      <stop offset="0" stop-color="#2b2f7a"/><stop offset="1" stop-color="#0b0d2b"/>
+    </radialGradient>
+    <radialGradient id="planet" cx="38%" cy="35%" r="70%">
+      <stop offset="0" stop-color="#8fd3ff"/><stop offset=".55" stop-color="#5b6cff"/><stop offset="1" stop-color="#3a1f8f"/>
+    </radialGradient>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="url(#sky)"/>
+  <g fill="#fff">
+    <circle cx="48" cy="56" r="3"/><circle cx="206" cy="44" r="2.5"/><circle cx="214" cy="196" r="3"/>
+    <circle cx="40" cy="200" r="2"/><circle cx="182" cy="92" r="1.8"/>
+    <path d="M200 64 l5 13 13 5 -13 5 -5 13 -5 -13 -13 -5 13 -5z" fill="#ffd75e"/>
+  </g>
+  <!-- 고리 뒤쪽 -->
+  <ellipse cx="128" cy="138" rx="96" ry="26" fill="none" stroke="#ffd75e" stroke-width="10" transform="rotate(-18 128 138)" opacity=".55"/>
+  <circle cx="128" cy="138" r="58" fill="url(#planet)"/>
+  <!-- 고리 앞쪽(아래 반원) -->
+  <path d="M32 138 A96 26 0 0 0 224 138" fill="none" stroke="#ffd75e" stroke-width="10" stroke-linecap="round" transform="rotate(-18 128 138)"/>
+  <!-- 깃발(정복) -->
+  <path d="M128 80 V44" stroke="#fff" stroke-width="5" stroke-linecap="round"/>
+  <path d="M130 44 h28 l-8 9 8 9 h-28z" fill="#ff6b8b"/>
+</svg>

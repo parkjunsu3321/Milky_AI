@@ -10,6 +10,9 @@ import os
 import random
 import re
 import sys
+import ipaddress
+import socket
+import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -42,7 +45,7 @@ def _model_from_env(var: str):
     name = os.getenv(var)
     if not name:
         return model
-    return ChatOpenAI(model=name, api_key=os.environ["OPENAI_API_KEY"], timeout=300)
+    return ChatOpenAI(model=name, api_key=os.getenv("OPENAI_API_KEY") or "missing", timeout=300)
 
 
 eval_model = _model_from_env("EVAL_MODEL")
@@ -167,11 +170,36 @@ def keep_known_images(body: str, allowed: set[str]) -> str:
     return _IMG_MD.sub(lambda m: m.group(0) if m.group(2) in allowed else "", body)
 
 
+def _public(url: str) -> bool:
+    """공개 인터넷 주소만(검색 결과 URL로 이 PC·사설망 서비스를 찌르지 않게)."""
+    p = urllib.parse.urlsplit(url)
+    if p.scheme not in ("http", "https") or not p.hostname:
+        return False
+    try:
+        addrs = {a[4][0] for a in socket.getaddrinfo(p.hostname, p.port or 443)}
+    except OSError:
+        return False
+    return all(ipaddress.ip_address(a.split("%")[0]).is_global for a in addrs)
+
+
+class _PublicRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not _public(newurl):
+            return None  # 사설 주소로 넘기는 리다이렉트는 따라가지 않는다
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_opener = urllib.request.build_opener(_PublicRedirect)
+
+
 def _image_ok(url: str) -> bool:
     """실제로 열리는 이미지인지 확인한다(강의 HTML은 referrer 없이 불러오므로 똑같이 요청)."""
+    # ponytail: 확인과 접속 사이 DNS가 바뀌는 경우(DNS rebinding)는 못 막는다. 필요하면 IP 고정 접속.
+    if not _public(url):
+        return False
     try:
         r = urllib.request.Request(url, method="GET", headers={"User-Agent": "Mozilla/5.0", "Range": "bytes=0-0"})
-        with urllib.request.urlopen(r, timeout=6) as f:
+        with _opener.open(r, timeout=6) as f:
             return f.headers.get_content_type().startswith("image/")
     except Exception:  # noqa: BLE001
         return False
@@ -737,13 +765,12 @@ def grade_short(quiz: dict, answers: list[str]) -> list[dict]:
          "rubric": q["rubric"], "student_answer": (answers[i] if i < len(answers) else "")}
         for i, q in enumerate(quiz["short_answer"])
     ]
-    out = _structured(ShortGrades, system, _dump(items))
-    by_idx = {g.index: g for g in out.grades}
-    return [
-        by_idx[i].model_dump() if i in by_idx
-        else {"index": i, "score": 0, "comment": "채점 결과 없음"}
-        for i in range(len(quiz["short_answer"]))
-    ]
+    need = set(range(len(items)))
+    for _ in range(2):  # 빠진 문항을 0점으로 기록하지 않는다: 다시 묻고, 그래도 빠지면 채점 실패
+        by_idx = {g.index: g for g in _structured(ShortGrades, system, _dump(items)).grades}
+        if need <= set(by_idx):
+            return [by_idx[i].model_dump() for i in sorted(need)]
+    raise ValueError("주관식 채점 결과가 일부 빠졌습니다. 다시 제출해 주세요.")
 
 
 def analyze_weakness(chapter: dict, result: dict) -> Feedback:

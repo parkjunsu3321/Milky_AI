@@ -212,6 +212,27 @@ def test_job_reuse():
     server.cancel_job(a)
     assert server.cancelled("k1") and server.run_job(gate.wait, "k1") == a and not server.cancelled("k1")
     gate.set()
+    # 작업 스레드 안에서는 자기 작업만 본다: 취소된 옛 작업이 같은 key의 새 작업 결과를 버리게 하지 않는다
+    seen = []
+    done = threading.Event()
+    b = server.run_job(lambda: (seen.append(server.cancelled()), done.set()), "k3")
+    done.wait(2)
+    assert seen == [False] and b
+
+
+def test_review_fixes():
+    from backend import llm_tasks as t
+    import main
+    assert not t._public("http://127.0.0.1:8765/api/projects") and not t._public("file:///etc/passwd")
+    # 범위 밖 답 번호가 기록에 있어도 오답 통계가 깨지지 않는다
+    h = [{"mcq": [{"concept": "c", "correct": False, "chosen": 9, "question": "q", "choices": ["a", "b"], "answer_index": 0}]}]
+    assert store.mistake_stats(h)[0]["대표_오답"] == []
+    plan = main.StudyGraph.model_construct(chapters=[type("C", (), {"id": "챕터1", "prerequisites": []})()])
+    try:
+        main.validate_graph(plan)
+        raise AssertionError("저장소가 못 받는 챕터 ID를 통과시킴")
+    except ValueError as e:
+        assert "챕터 ID" in str(e)
 
 
 def test_grade_lock_and_numbering():

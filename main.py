@@ -1,5 +1,6 @@
 
 import os
+import re
 import json
 import networkx as nx
 
@@ -23,13 +24,13 @@ load_dotenv(
 
 model = ChatOpenAI(
     model=os.getenv("MODEL", "gpt-6-luna"),
-    api_key=os.environ["OPENAI_API_KEY"],
+    api_key=os.getenv("OPENAI_API_KEY") or "missing",  # 키가 없어도 서버는 떠서 화면에 안내한다
     reasoning_effort="low",
     timeout=300,  # 호출 하나가 멈춰 작업이 끝없이 도는 것을 막음
 )
 
 tavily = TavilyClient(
-    api_key=os.environ["TAVILY_API_KEY"]
+    api_key=os.getenv("TAVILY_API_KEY") or "missing"
 )
 
 
@@ -360,6 +361,10 @@ def validate_graph(plan: StudyGraph):
 
     if not ids:
         raise ValueError("챕터가 없습니다.")
+
+    bad = [i for i in ids if not re.fullmatch(r"[A-Za-z0-9_\-]+", i)]
+    if bad:  # 저장소(store._safe)가 받는 ID만: 영문·숫자·_·-
+        raise ValueError(f"챕터 ID는 영문·숫자·_·-만 씁니다: {bad}")
 
     if len(ids) != len(set(ids)):
         raise ValueError("중복 챕터 ID가 존재합니다.")

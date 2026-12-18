@@ -55,7 +55,7 @@ def read_json(path: Path, default=None):
 
 def write_json(path: Path, data):
     with _lock:
-        tmp = path.with_suffix(path.suffix + ".tmp")
+        tmp = path.with_suffix(f"{path.suffix}.{os.getpid()}.tmp")
         tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
         tmp.replace(path)
 
@@ -133,7 +133,7 @@ def mistake_stats(history: list[dict], top: int = 8) -> list[dict]:
             s["total"] += 1
             if not r["correct"]:
                 s["wrong"] += 1
-                if r.get("chosen") is not None and len(s["examples"]) < 2:
+                if r.get("chosen") in range(len(r["choices"])) and len(s["examples"]) < 2:
                     s["examples"].append({"문제": r["question"], "고른_오답": r["choices"][r["chosen"]],
                                           "정답": r["choices"][r["answer_index"]]})
     rows = [{"개념": c, "오답률": round(s["wrong"] / s["total"], 2), "푼_횟수": s["total"],

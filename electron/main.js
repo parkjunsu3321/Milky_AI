@@ -3,24 +3,34 @@ const { spawn } = require('child_process');
 const net = require('net');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
+
+// 두 번째 실행은 기존 창을 앞으로: 백엔드 둘이 같은 data 폴더에 동시에 쓰지 않게
+const primary = app.requestSingleInstanceLock();
+if (!primary) app.quit();
+app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+const TOKEN = crypto.randomBytes(24).toString('hex'); // 실행마다 새로: 다른 프로그램이 로컬 API를 못 부르게
 
 const ROOT = path.join(__dirname, '..');
 let py = null;
 let win = null;
+let spawnErr = null;
 
-function freePort() {
+// 고정 포트를 먼저 쓴다: localStorage(이어 풀기·채팅 기록·설정)는 origin(포트)마다 따로라 포트가 바뀌면 사라진다
+function freePort(want = 48765) {
   return new Promise((resolve, reject) => {
     const s = net.createServer();
-    s.listen(0, '127.0.0.1', () => {
+    s.on('error', (e) => (want ? freePort(0).then(resolve, reject) : reject(e)));
+    s.listen(want, '127.0.0.1', () => {
       const { port } = s.address();
       s.close(() => resolve(port));
     });
-    s.on('error', reject);
   });
 }
 
 async function waitHealthy(port, tries = 120) {
   for (let i = 0; i < tries; i++) {
+    if (spawnErr) throw new Error('Python을 실행하지 못했습니다: ' + spawnErr.message);
     if (py && py.exitCode !== null) throw new Error('Python 백엔드가 종료되었습니다.');
     try {
       const r = await fetch(`http://127.0.0.1:${port}/api/health`);
@@ -42,17 +52,23 @@ async function start() {
       PORT: String(port),
       STUDY_DATA_DIR: path.join(app.getPath('userData'), 'data'),
       PYTHONUNBUFFERED: '1',
+      STUDY_TOKEN: TOKEN,
     },
     stdio: ['ignore', 'inherit', 'inherit'],
   });
+  py.on('error', (e) => { spawnErr = e; });
   const health = await waitHealthy(port);
 
   win = new BrowserWindow({
     width: 1400, height: 900, minWidth: 980, minHeight: 640,
     title: 'AI 학습 플래너',
+    icon: path.join(__dirname, 'icon.png'),
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   const origin = `http://127.0.0.1:${port}`;
+  // 이 창이 백엔드로 보내는 모든 요청(fetch·강의 iframe)에 실행별 비밀값을 붙인다
+  win.webContents.session.webRequest.onBeforeSendHeaders({ urls: [origin + '/*'] }, (d, cb) =>
+    cb({ requestHeaders: { ...d.requestHeaders, 'X-Study-Token': TOKEN } }));
   // 외부 링크는 기본 브라우저로 연다.
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:/.test(url)) shell.openExternal(url);
@@ -79,7 +95,7 @@ function koreanMenu() {
   ]));
 }
 
-app.whenReady().then(() => koreanMenu()).then(() => start().catch((err) => {
+if (primary) app.whenReady().then(() => koreanMenu()).then(() => start().catch((err) => {
   dialog.showErrorBox('시작 실패', String(err.message || err));
   app.quit();
 }));
