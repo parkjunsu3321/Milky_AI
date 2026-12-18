@@ -1,0 +1,249 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><title>CNN에서 시퀀스 학습으로</title><style>
+:root{color-scheme:light dark}
+body{font-family:-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;line-height:1.75;
+max-width:820px;margin:0 auto;padding:32px 28px 80px;color:#1f2430;background:#fff}
+@media(prefers-color-scheme:dark){body{color:#e6e8ee;background:#14161c}
+pre,code{background:#1f2330!important}th{background:#1f2330!important}
+.box{background:#1b2030!important}a{color:#8ab4ff!important}}
+h1{font-size:1.9rem;margin-bottom:.3rem}h2{margin-top:2.4rem;padding-top:1rem;border-top:1px solid #8884}
+.overview{font-size:1.05rem;opacity:.85}
+pre{background:#f3f4f8;padding:14px 16px;border-radius:10px;overflow:auto}
+code{background:#f3f4f8;padding:1px 5px;border-radius:5px;font-size:.92em}pre code{padding:0}
+table{border-collapse:collapse;margin:1rem 0}th,td{border:1px solid #8885;padding:6px 12px}th{background:#f3f4f8}
+.box{background:#eef3ff;border-radius:12px;padding:14px 20px;margin:1.6rem 0}
+.box h3{margin:.2rem 0 .5rem}a{color:#2456d6}
+.ref small{opacity:.7}
+.sup h2{margin-top:.4rem;padding-top:0;border:0}
+math{font-size:1.1em}math[display=block]{margin:1rem 0;overflow-x:auto}
+img{max-width:100%;border-radius:10px;display:block;margin:1rem auto .3rem}
+</style></head><body><h1>CNN에서 시퀀스 학습으로</h1><p class="overview">CNN의 핵심 흐름을 짧게 되짚고, 이미지와 시퀀스 데이터에서 중요한 구조가 어떻게 다른지 살펴봅니다. 이어서 시퀀스 과제의 입력과 출력 형태를 구분해, 왜 순서 정보를 다루는 모델이 필요한지 이해합니다. 이번 장에서는 RNN과 LSTM의 내부 구조를 깊게 학습하기보다 다음 학습을 위한 문제 설정과 데이터 관점을 만드는 데 초점을 둡니다.</p><section id="s0"><h2>1. CNN 핵심 흐름 확인</h2><h3>왜 필요한가</h3>
+<p>CNN의 핵심 흐름을 확인하는 목적은 합성곱이나 풀링을 각각 외우는 데 있지 않습니다. 이미지의 픽셀값이 어떻게 중간 특징 표현으로 바뀌고, 그 표현이 어떻게 최종 예측으로 연결되는지 한눈에 이해하는 데 있습니다. CNN의 기초를 알고 있다면 이번에는 세부 연산을 처음부터 다시 익히기보다, <strong>특징 표현에서 예측으로 넘어가는 과정</strong>을 중심으로 살펴봅시다.</p>
+<p>이미지 분류 모델은 픽셀을 입력받자마자 “고양이”라는 답을 꺼내지 않습니다. 여러 층을 거치며 이미지에서 예측에 도움이 되는 패턴을 계산하고, 마지막에는 그 표현을 클래스별 점수로 바꿉니다. 이 흐름을 알면 다음에 시퀀스 데이터를 배울 때도 중요한 비교점을 얻습니다. 이미지는 주로 픽셀의 <strong>공간적 배치</strong>가 중요하지만, 문장이나 시계열처럼 시퀀스인 데이터에서는 항목의 <strong>순서와 앞뒤 관계</strong>가 중요합니다.</p>
+<h3>이미지에서 예측까지</h3>
+<p>전형적인 이미지 분류 CNN은 다음과 같은 흐름으로 나타낼 수 있습니다.</p>
+<pre><code class="language-text">이미지 → 합성곱·활성화 → 특징 맵 → (풀링 등) → 특징 벡터 → 분류 층 → 클래스 점수
+</code></pre>
+<p>합성곱 층은 작은 필터를 이미지 위 여러 위치에 적용해 국소적인 패턴에 대한 반응을 계산합니다. 같은 필터를 위치를 바꾸어 적용하므로, 비슷한 패턴이 이미지의 어디에 있든 찾아낼 수 있습니다. 필터가 각 위치에서 계산한 값을 모은 것이 <strong>특징 맵(feature map)</strong>입니다. 특징 맵은 모델이 감지한 패턴이 어느 위치에서 얼마나 나타났는지를 담는 중간 표현입니다.</p>
+<p>풀링은 특징 맵의 주변 값을 요약해 가로·세로 크기를 줄이는 데 흔히 쓰입니다. 합성곱이 패턴 반응을 계산한다면, 풀링은 이미 계산된 반응을 간결하게 요약하는 역할을 합니다. 이 구별만 짧게 기억하면 됩니다.</p>
+<p>합성곱과 풀링을 거친 특징 맵은 분류 층이 바로 사용할 수 있는 형태로 바뀌어야 합니다. 한 가지 방법은 특징 맵을 일렬로 펼쳐 <strong>특징 벡터</strong>를 만드는 것입니다. 다른 방법으로는 각 특징 맵의 공간 위치별 값을 평균내는 전역 평균 풀링을 사용할 수 있습니다. 어떤 방식을 쓰든, 분류 층은 만들어진 특징 표현을 바탕으로 각 클래스의 점수를 계산합니다.</p>
+<p><img alt="손글씨 숫자 이미지가 합성곱과 풀링을 거쳐 분류 층으로 전달되는 CNN 구조" src="https://blog.kakaocdn.net/dna/UIidg/btrcM0IDMUH/AAAAAAAAAAAAAAAAAAAAAD4hgsa29YH1Gj991HwRywDviVOKKXHZCVjZETJW1WMn/img.png?credential=yqXZFxpELC7KVnFOS48ylbz2pIh7yKj8&amp;expires=1798729199&amp;allow_ip=&amp;allow_referer=&amp;signature=%2Bz1Me2B0KGp%2FwPE9PU%2BlFeXtK7Y%3D" /><br />
+그림은 손글씨 이미지의 특징이 여러 층에서 계산된 뒤 분류 층의 숫자별 점수로 이어지는 흐름을 보여 줍니다.</p>
+<p>직관적으로 CNN은 이미지 위를 훑는 탐정과 비슷합니다. 필터는 작은 돋보기처럼 이미지의 일부를 살펴 패턴 단서를 찾고, 특징 맵은 단서가 발견된 위치를 표시한 지도와 같습니다. 여러 층의 계산은 단서들을 다음 단계가 활용할 표현으로 바꾸며, 마지막 분류 층은 그 표현을 바탕으로 어떤 대상이 가장 그럴듯한지 점수를 냅니다. 다만 필터가 사람이 정한 규칙을 그대로 실행하는 것은 아닙니다. 필터의 계산값은 학습 과정에서 데이터에 맞게 조정됩니다.</p>
+<h3>단계별 예시: 손글씨 숫자 분류</h3>
+<p>가로와 세로가 각각 28픽셀인 흑백 손글씨 이미지를 숫자 0부터 9까지 분류한다고 합시다. 입력의 형태를 <math xmlns="http://www.w3.org/1998/Math/MathML" display="inline"><mrow><mn>28</mn><mo>&#x000D7;</mo><mn>28</mn><mo>&#x000D7;</mo><mn>1</mn></mrow></math>로 나타낼 수 있습니다. 마지막의 1은 흑백 이미지의 채널 수입니다.</p>
+<ol>
+<li>
+<p><strong>이미지 입력</strong><br />
+   모델은 이미지를 픽셀값의 배열로 받습니다. 이 단계에서 입력은 숫자 이미지의 모양과 밝기를 담은 값이지, 아직 “3” 같은 분류 결과는 아닙니다.</p>
+</li>
+<li>
+<p><strong>합성곱으로 특징 계산</strong><br />
+   크기가 <math xmlns="http://www.w3.org/1998/Math/MathML" display="inline"><mrow><mn>3</mn><mo>&#x000D7;</mo><mn>3</mn></mrow></math>인 필터 8개를 간격 1로 적용하고, 가장자리 패딩은 하지 않는다고 가정해 봅시다. 각 필터는 작은 영역의 패턴 반응을 계산합니다. 출력의 가로·세로 크기는 각각 <math xmlns="http://www.w3.org/1998/Math/MathML" display="inline"><mrow><mn>28</mn><mo>&#x02212;</mo><mn>3</mn><mo>&#x0002B;</mo><mn>1</mn><mo>&#x0003D;</mo><mn>26</mn></mrow></math>이므로 특징 맵의 형태는 <math xmlns="http://www.w3.org/1998/Math/MathML" display="inline"><mrow><mn>26</mn><mo>&#x000D7;</mo><mn>26</mn><mo>&#x000D7;</mo><mn>8</mn></mrow></math>입니다. 마지막의 8은 필터 수, 즉 특징 맵의 수입니다.</p>
+</li>
+<li>
+<p><strong>풀링으로 크기 줄이기</strong><br />
+   <math xmlns="http://www.w3.org/1998/Math/MathML" display="inline"><mrow><mn>2</mn><mo>&#x000D7;</mo><mn>2</mn></mrow></math> 영역마다 하나의 값을 남기는 풀링을 적용하면, 공간 크기는 <math xmlns="http://www.w3.org/1998/Math/MathML" display="inline"><mrow><mn>26</mn><mo>&#x000D7;</mo><mn>26</mn></mrow></math>에서 <math xmlns="http://www.w3.org/1998/Math/MathML" display="inline"><mrow><mn>13</mn><mo>&#x000D7;</mo><mn>13</mn></mrow></math>으로 줄어듭니다. 특징 맵의 수는 그대로여서 결과 형태는 <math xmlns="http://www.w3.org/1998/Math/MathML" display="inline"><mrow><mn>13</mn><mo>&#x000D7;</mo><mn>13</mn><mo>&#x000D7;</mo><mn>8</mn></mrow></math>입니다. 이 단계는 새로운 필터 반응을 학습하는 것이 아니라 기존 반응을 요약합니다.</p>
+</li>
+<li>
+<p><strong>특징 표현을 분류 층에 전달하기</strong><br />
+   특징 맵을 펼치는 방식을 택하면 <math xmlns="http://www.w3.org/1998/Math/MathML" display="inline"><mrow><mn>13</mn><mo>&#x000D7;</mo><mn>13</mn><mo>&#x000D7;</mo><mn>8</mn><mo>&#x0003D;</mo><mn>1352</mn></mrow></math>개의 값으로 된 특징 벡터를 얻습니다. 실제 모델에서는 이 벡터를 분류 층에 전달하거나, 전역 평균 풀링 등 다른 방식으로 요약할 수 있습니다. 입력의 크기를 바꾸는 이 단계가 있어야 중간 특징 표현에서 클래스별 출력으로 넘어갈 수 있습니다.</p>
+</li>
+<li>
+<p><strong>숫자별 점수에서 예측 선택하기</strong><br />
+   분류 층이 숫자 0부터 9까지의 점수를 냈다고 합시다.</p>
+</li>
+</ol>
+<p><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><mrow><mo stretchy="false">[</mo><mn>0.03</mn><mo>&#x0002C;</mo><mtext>&#x000A0;</mtext><mn>0.02</mn><mo>&#x0002C;</mo><mtext>&#x000A0;</mtext><mn>0.01</mn><mo>&#x0002C;</mo><mtext>&#x000A0;</mtext><mn>0.86</mn><mo>&#x0002C;</mo><mtext>&#x000A0;</mtext><mn>0.02</mn><mo>&#x0002C;</mo><mtext>&#x000A0;</mtext><mn>0.01</mn><mo>&#x0002C;</mo><mtext>&#x000A0;</mtext><mn>0.01</mn><mo>&#x0002C;</mo><mtext>&#x000A0;</mtext><mn>0.02</mn><mo>&#x0002C;</mo><mtext>&#x000A0;</mtext><mn>0.01</mn><mo>&#x0002C;</mo><mtext>&#x000A0;</mtext><mn>0.01</mn><mo stretchy="false">]</mo></mrow></math></p>
+<p>배열의 네 번째 항목은 숫자 3에 해당하며, 가장 큰 점수 <math xmlns="http://www.w3.org/1998/Math/MathML" display="inline"><mrow><mn>0.86</mn></mrow></math>을 가집니다. 따라서 이 출력에서 모델의 예측은 3입니다. 하지만 점수를 가장 큰 순서로 비교할 수 있다는 것과 점수가 확률이라는 것은 같은 뜻이 아닙니다. 점수를 확률로 해석하려면 모델의 출력 방식과 적용된 변환을 확인해야 합니다.</p>
+<p>정리하면 CNN은 이미지에서 패턴을 계산하고, 계산 결과를 분류 층이 쓸 수 있는 특징 표현으로 바꾼 뒤, 클래스별 점수를 출력합니다. 이때 CNN이 활용하는 것은 이미지의 공간적 배치입니다. 다음 주제에서는 입력 항목의 순서 자체가 의미를 가지는 시퀀스와 이 차이를 연결해 살펴봅니다.</p>
+<h3>흔한 실수와 오개념</h3>
+<p>실제 오답 자료는 제공되지 않았으므로, 처음 개념을 적용할 때 나타날 수 있는 혼동을 기준으로 점검합니다.</p>
+<ul>
+<li><strong>특징 맵이 곧 최종 예측이라고 생각하기:</strong> 특징 맵은 중간 표현입니다. 그 뒤에 펼치기나 전역 평균 풀링으로 표현을 정리하고, 분류 층이 클래스 점수를 계산합니다.</li>
+<li><strong>풀링이 특징을 새로 찾아낸다고 생각하기:</strong> 합성곱은 필터를 적용해 패턴 반응을 계산합니다. 풀링은 그 반응을 요약해 공간 크기를 줄이는 연산입니다.</li>
+<li><strong>특징 맵의 채널 수가 자동으로 줄어든다고 생각하기:</strong> 위 예시에서는 필터가 8개이므로 특징 맵도 8개입니다. 풀링은 공간 크기를 줄였지만 채널 수는 바꾸지 않았습니다.</li>
+<li><strong>가장 큰 출력 점수가 반드시 확률이라고 생각하기:</strong> 가장 큰 점수를 가진 클래스를 선택할 수는 있지만, 그 값이 확률인지 여부는 출력 층과 점수 변환 방식에 달려 있습니다.</li>
+<li><strong>이미지의 위치 관계를 무시해도 된다고 생각하기:</strong> CNN의 합성곱은 이미지의 국소 패턴과 그 위치를 반영합니다. 이미지와 시퀀스 데이터의 차이를 이해할 때는 이미지의 공간 구조와 시퀀스의 순서 정보를 구분해야 합니다.</li>
+</ul>
+<h3>확인 질문</h3>
+<ol>
+<li><math xmlns="http://www.w3.org/1998/Math/MathML" display="inline"><mrow><mn>26</mn><mo>&#x000D7;</mo><mn>26</mn><mo>&#x000D7;</mo><mn>8</mn></mrow></math> 특징 맵에 <math xmlns="http://www.w3.org/1998/Math/MathML" display="inline"><mrow><mn>2</mn><mo>&#x000D7;</mo><mn>2</mn></mrow></math> 풀링을 적용하면 공간 크기와 특징 맵의 수는 각각 어떻게 바뀔까요?</li>
+<li>특징 맵을 펼치거나 전역 평균 풀링하는 이유는 무엇이며, 그 결과는 어느 단계에서 사용될까요?</li>
+<li>클래스 점수 중 가장 큰 값을 예측으로 선택하는 것과 그 값을 확률이라고 부르는 것은 왜 다를까요?</li>
+</ol>
+<h3>✍️ 직접 해보기</h3>
+<p><strong>과제:</strong> 간단한 CNN의 특징 맵 크기 변화를 계산하고, 출력 점수를 해석해 봅시다.</p>
+<ol>
+<li>
+<p>입력 이미지의 형태를 <math xmlns="http://www.w3.org/1998/Math/MathML" display="inline"><mrow><mn>32</mn><mo>&#x000D7;</mo><mn>32</mn><mo>&#x000D7;</mo><mn>1</mn></mrow></math>로 둡니다. 크기 <math xmlns="http://www.w3.org/1998/Math/MathML" display="inline"><mrow><mn>3</mn><mo>&#x000D7;</mo><mn>3</mn></mrow></math> 필터 4개를 간격 1로 적용하고 패딩은 하지 않을 때, 합성곱 출력의 가로·세로 크기와 채널 수를 계산합니다.<br />
+<strong>기대 결과:</strong> 합성곱 출력은 <math xmlns="http://www.w3.org/1998/Math/MathML" display="inline"><mrow><mn>30</mn><mo>&#x000D7;</mo><mn>30</mn><mo>&#x000D7;</mo><mn>4</mn></mrow></math>이며, 공간 크기와 필터 수를 구분해 설명합니다.</p>
+</li>
+<li>
+<p>합성곱 출력에 <math xmlns="http://www.w3.org/1998/Math/MathML" display="inline"><mrow><mn>2</mn><mo>&#x000D7;</mo><mn>2</mn></mrow></math> 풀링을 적용합니다. 출력 크기를 계산하고, 무엇이 줄었는지 적습니다.<br />
+<strong>기대 결과:</strong> <math xmlns="http://www.w3.org/1998/Math/MathML" display="inline"><mrow><mn>15</mn><mo>&#x000D7;</mo><mn>15</mn><mo>&#x000D7;</mo><mn>4</mn></mrow></math>가 됩니다. 가로·세로 크기는 줄지만 채널 수는 그대로라고 설명합니다.</p>
+</li>
+<li>
+<p>마지막 층의 클래스 점수가 <code>[0.1, 0.7, 0.2]</code>라고 할 때, 세 번째 항목까지의 클래스 번호가 0, 1, 2라면 예측을 정하고 점수의 해석에 주의할 점을 적습니다.<br />
+<strong>기대 결과:</strong> 예측은 클래스 1이며, <math xmlns="http://www.w3.org/1998/Math/MathML" display="inline"><mrow><mn>0.7</mn></mrow></math>이 자동으로 확률을 뜻하는 것은 아니라고 덧붙입니다.</p>
+</li>
+</ol></section><section id="s1"><h2>2. 이미지와 시퀀스 입력의 차이</h2><h3>왜 입력 구조의 차이를 알아야 하는가</h3>
+<p>CNN의 기초를 알고 있다면, 합성곱이 가까운 픽셀 사이에서 모서리나 질감 같은 패턴을 찾고 여러 층을 거치며 이를 더 복잡한 특징으로 조합한다는 점을 떠올릴 수 있습니다. 여기서 중요한 질문은 “데이터가 숫자 배열인가?”가 아니라 “그 배열에서 어떤 관계를 보존해야 하는가?”입니다. 같은 숫자라도 이웃한 위치에 놓였는지, 앞뒤 어느 순서로 나타났는지에 따라 의미가 달라집니다. 이 관계를 파악해야 문제에 맞는 입력 표현과 모델을 선택할 수 있습니다.</p>
+<p>이미지는 주로 <strong>공간적 관계</strong>를 담고, 문장이나 센서 기록 같은 시퀀스는 주로 <strong>순차적 관계</strong>를 담습니다. 이미지의 픽셀을 임의로 섞으면 눈과 코의 배치가 무너집니다. 문장의 단어를 섞으면 문맥이 바뀌고, 시간 기록의 측정값을 섞으면 변화의 흐름이 사라집니다. 따라서 두 데이터가 모두 배열로 표현될 수 있다는 사실만으로 같은 방식으로 처리해도 된다고 결론 내릴 수는 없습니다.</p>
+<h3>공간적 구조와 순차적 구조 비교</h3>
+<p>이미지는 가로·세로 격자에서 픽셀의 위치와 주변 픽셀의 관계가 중요합니다. CNN의 필터는 격자 위를 이동하며 작은 영역의 패턴을 찾습니다. 반면 시퀀스는 한 방향으로 이어지는 위치 또는 시간의 순서가 중요합니다. 가까운 시점의 변화뿐 아니라, 현재 입력을 해석하는 데 앞선 입력이 어떤 맥락을 제공하는지도 중요할 수 있습니다.</p>
+<table>
+<thead>
+<tr>
+<th>구분</th>
+<th>이미지와 CNN</th>
+<th>시퀀스와 순차 모델</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>입력의 배열</td>
+<td>높이와 너비를 가진 격자</td>
+<td>순서대로 나열된 원소</td>
+</tr>
+<tr>
+<td>주로 보존할 관계</td>
+<td>공간적 이웃과 배치</td>
+<td>앞뒤 순서와 시간적 문맥</td>
+</tr>
+<tr>
+<td>국소 패턴의 예</td>
+<td>모서리, 질감, 작은 형태</td>
+<td>짧은 시간의 상승·하락, 인접 단어 조합</td>
+</tr>
+<tr>
+<td>한계가 나타날 때</td>
+<td>넓은 공간 관계를 별도로 다뤄야 할 수 있음</td>
+<td>먼 과거의 정보가 현재에 영향을 주면 장기 의존성을 다뤄야 함</td>
+</tr>
+</tbody>
+</table>
+<p>직관적으로 이미지는 <strong>조각의 배치가 중요한 지도</strong>와 비슷하고, 시퀀스는 <strong>순서가 중요한 문장이나 악보</strong>와 비슷합니다. 지도에서는 조각이 어디에 놓였는지가 중요하고, 문장에서는 어떤 단어가 먼저 나오고 뒤따르는지가 중요합니다. 이 비유는 어떤 정보가 사라지면 안 되는지 생각하는 데 도움을 줍니다.</p>
+<p>다만 “이미지는 CNN, 시퀀스는 RNN”으로 기계적으로 나누면 안 됩니다. 1차원 합성곱은 시퀀스의 짧은 구간에서 반복되는 패턴을 찾을 수 있습니다. 반대로 RNN은 입력을 순서대로 읽으며 이전 단계의 정보를 다음 단계에 전달하는 방식으로 순차적 문맥을 다룹니다. 선택의 기준은 데이터의 이름만이 아니라, 예측에 필요한 패턴의 범위와 정보의 흐름입니다.</p>
+<h3>시퀀스의 원소와 순서를 읽기</h3>
+<p>길이가 <math xmlns="http://www.w3.org/1998/Math/MathML" display="inline"><mrow><mi>T</mi></mrow></math>인 시퀀스는 다음과 같이 나타낼 수 있습니다.</p>
+<p><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><mrow><msub><mi>&#x1D431;</mi><mn>1</mn></msub><mo>&#x0002C;</mo><msub><mi>&#x1D431;</mi><mn>2</mn></msub><mo>&#x0002C;</mo><mi>&#x02026;</mi><mo>&#x0002C;</mo><msub><mi>&#x1D431;</mi><mi>T</mi></msub></mrow></math></p>
+<p>여기서 <math xmlns="http://www.w3.org/1998/Math/MathML" display="inline"><mrow><mi>T</mi></mrow></math>는 원소의 개수이고, <math xmlns="http://www.w3.org/1998/Math/MathML" display="inline"><mrow><msub><mi>&#x1D431;</mi><mi>t</mi></msub></mrow></math>는 <math xmlns="http://www.w3.org/1998/Math/MathML" display="inline"><mrow><mi>t</mi></mrow></math>번째 위치 또는 시점의 입력입니다. 아래첨자 <math xmlns="http://www.w3.org/1998/Math/MathML" display="inline"><mrow><mi>t</mi></mrow></math>는 순서를 표시하며 거듭제곱이 아닙니다. 텍스트에서 <math xmlns="http://www.w3.org/1998/Math/MathML" display="inline"><mrow><msub><mi>&#x1D431;</mi><mi>t</mi></msub></mrow></math>는 토큰을 숫자 벡터로 바꾼 표현일 수 있고, 센서 기록에서는 한 시점에 여러 센서가 측정한 값을 모은 벡터일 수 있습니다. 따라서 시퀀스의 한 원소가 반드시 숫자 하나인 것은 아닙니다.</p>
+<p>예를 들어 시계열 <math xmlns="http://www.w3.org/1998/Math/MathML" display="inline"><mrow><mi>A</mi><mo>&#x0003D;</mo><mo stretchy="false">[</mo><mn>10</mn><mo>&#x0002C;</mo><mn>12</mn><mo>&#x0002C;</mo><mn>15</mn><mo stretchy="false">]</mo></mrow></math>는 값이 증가하는 흐름을, <math xmlns="http://www.w3.org/1998/Math/MathML" display="inline"><mrow><mi>B</mi><mo>&#x0003D;</mo><mo stretchy="false">[</mo><mn>15</mn><mo>&#x0002C;</mo><mn>12</mn><mo>&#x0002C;</mo><mn>10</mn><mo stretchy="false">]</mo></mrow></math>은 감소하는 흐름을 나타냅니다. 두 시퀀스에는 같은 숫자가 있지만 순서가 다르므로 같은 입력으로 취급할 수 없습니다. 텍스트에서도 “강아지가 아이를 쫓았다”와 “아이가 강아지를 쫓았다”는 단어가 같아도 순서에 따라 행동의 주체와 대상이 달라집니다.</p>
+<h3>단계별 예시: CNN, 1차원 합성곱, RNN의 관점</h3>
+<p>센서값이 <math xmlns="http://www.w3.org/1998/Math/MathML" display="inline"><mrow><msub><mi>x</mi><mn>1</mn></msub><mo>&#x0003D;</mo><mn>10</mn><mo>&#x0002C;</mo><mtext>&#x000A0;</mtext><msub><mi>x</mi><mn>2</mn></msub><mo>&#x0003D;</mo><mn>12</mn><mo>&#x0002C;</mo><mtext>&#x000A0;</mtext><msub><mi>x</mi><mn>3</mn></msub><mo>&#x0003D;</mo><mn>15</mn><mo>&#x0002C;</mo><mtext>&#x000A0;</mtext><msub><mi>x</mi><mn>4</mn></msub><mo>&#x0003D;</mo><mn>14</mn></mrow></math>로 기록되었다고 합시다. 목표는 값의 흐름을 보고 다음 시점의 상태를 판단하는 것입니다.</p>
+<p><strong>1단계: 입력에서 보존할 구조를 정합니다.</strong><br />
+이 입력은 시간 순서가 있는 시퀀스입니다. 따라서 측정값을 크기순으로 정렬하지 않고, <math xmlns="http://www.w3.org/1998/Math/MathML" display="inline"><mrow><mn>10</mn><mo>&#x02192;</mo><mn>12</mn><mo>&#x02192;</mo><mn>15</mn><mo>&#x02192;</mo><mn>14</mn></mrow></math>의 순서를 그대로 보존합니다.</p>
+<p><strong>2단계: 짧은 구간의 패턴을 봅니다.</strong><br />
+연속한 값의 차이를 구하면 <math xmlns="http://www.w3.org/1998/Math/MathML" display="inline"><mrow><mo>&#x0002B;</mo><mn>2</mn><mo>&#x0002C;</mo><mtext>&#x000A0;</mtext><mo>&#x0002B;</mo><mn>3</mn><mo>&#x0002C;</mo><mtext>&#x000A0;</mtext><mo>&#x02212;</mo><mn>1</mn></mrow></math>입니다. 이처럼 가까운 몇 시점에서 나타나는 상승이나 하락은 짧은 구간 패턴입니다. 1차원 합성곱은 작은 필터를 시퀀스의 여러 위치에 적용해 이런 국소 패턴을 찾을 수 있습니다. 이미지 CNN의 필터가 가로·세로 격자에서 작은 영역을 훑는다면, 1차원 합성곱의 필터는 시퀀스의 앞뒤 위치를 따라 움직입니다.</p>
+<p><strong>3단계: 먼 과거가 현재에 중요한지 따져 봅니다.</strong><br />
+예를 들어 기계 센서의 값이 짧은 순간에는 정상처럼 보여도, 몇 시간 전부터 서서히 진동 폭이 커져 왔다면 장기 흐름이 고장 예측에 중요할 수 있습니다. 짧은 구간 패턴만으로는 이 정보를 충분히 포착하지 못할 수 있습니다. 반대로 바로 직전 몇 개 값의 변화만으로 예측할 수 있다면, 장거리 문맥을 처리하는 구조가 꼭 필요하지 않을 수 있습니다.</p>
+<p><strong>4단계: RNN이 정보를 전달하는 방식을 살펴봅니다.</strong><br />
+RNN은 각 시점의 입력 <math xmlns="http://www.w3.org/1998/Math/MathML" display="inline"><mrow><msub><mi>&#x1D431;</mi><mi>t</mi></msub></mrow></math>와 이전 은닉 상태 <math xmlns="http://www.w3.org/1998/Math/MathML" display="inline"><mrow><msub><mi>&#x1D421;</mi><mrow><mi>t</mi><mo>&#x02212;</mo><mn>1</mn></mrow></msub></mrow></math>를 이용해 현재 은닉 상태 <math xmlns="http://www.w3.org/1998/Math/MathML" display="inline"><mrow><msub><mi>&#x1D421;</mi><mi>t</mi></msub></mrow></math>를 계산합니다.</p>
+<p><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><mrow><msub><mi>&#x1D421;</mi><mi>t</mi></msub><mo>&#x0003D;</mo><mi>f</mi><mo stretchy="false">&#x00028;</mo><msub><mi>&#x1D431;</mi><mi>t</mi></msub><mo>&#x0002C;</mo><msub><mi>&#x1D421;</mi><mrow><mi>t</mi><mo>&#x02212;</mo><mn>1</mn></mrow></msub><mo stretchy="false">&#x00029;</mo></mrow></math></p>
+<p>이 식은 현재 상태가 현재 입력뿐 아니라 이전 단계에서 전달된 정보에도 의존한다는 뜻입니다. <math xmlns="http://www.w3.org/1998/Math/MathML" display="inline"><mrow><msub><mi>&#x1D421;</mi><mi>t</mi></msub></mrow></math>는 지금까지 읽은 입력의 일부 정보를 담아 다음 시점으로 전달하는 요약 상태라고 생각할 수 있습니다.</p>
+<p><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><mrow><msub><mi>&#x1D432;</mi><mi>t</mi></msub><mo>&#x0003D;</mo><mi>g</mi><mo stretchy="false">&#x00028;</mo><msub><mi>&#x1D421;</mi><mi>t</mi></msub><mo stretchy="false">&#x00029;</mo></mrow></math></p>
+<p>이 식은 은닉 상태를 바탕으로 시점별 출력 <math xmlns="http://www.w3.org/1998/Math/MathML" display="inline"><mrow><msub><mi>&#x1D432;</mi><mi>t</mi></msub></mrow></math>를 만들 수 있음을 나타냅니다. 과제에 따라 매 시점마다 출력을 내거나, 마지막 상태를 이용해 시퀀스 전체의 범주를 예측할 수 있습니다.</p>
+<p><strong>5단계: 다음 학습 주제와 연결합니다.</strong><br />
+RNN은 앞선 정보를 상태로 전달하지만, 긴 시퀀스에서는 먼 과거의 정보가 학습 과정에서 약해질 수 있습니다. LSTM은 입력·기억·출력에 관여하는 게이트를 두어 어떤 정보를 남기고 갱신할지 조절하도록 설계된 구조입니다. 여기서는 세부 계산보다, “짧은 패턴을 찾는 것”과 “오래된 정보를 유지하는 것”이 서로 다른 요구라는 점을 구분하는 것이 중요합니다.</p>
+<h3>흔한 실수와 오개념</h3>
+<p>실제 오답 자료가 제공되지 않았으므로, 아래는 처음 학습할 때 생기기 쉬운 혼동입니다.</p>
+<ul>
+<li><strong>원소만 같으면 같은 시퀀스라고 생각하기:</strong> 순서를 바꾸면 추세나 문맥이 바뀔 수 있습니다. 예측 전에 정렬하거나 섞어도 되는지 문제의 구조를 먼저 확인해야 합니다.</li>
+<li><strong>모든 시퀀스에는 RNN이 최선이라고 생각하기:</strong> 가까운 구간의 반복 패턴이 핵심이면 1차원 합성곱이 적절할 수 있습니다. 먼 과거의 맥락이 중요하면 순차적으로 정보를 전달하는 모델을 고려할 수 있습니다.</li>
+<li><strong>RNN의 은닉 상태가 입력과 무관한 별도 정답이라고 생각하기:</strong> 은닉 상태는 입력을 처리하며 갱신되는 내부 표현이지, 사람이 미리 정해 두는 정답이 아닙니다.</li>
+<li><strong>긴 의존성을 RNN이 항상 완벽하게 기억한다고 생각하기:</strong> 상태를 전달한다고 해서 먼 과거 정보가 언제나 온전히 보존되는 것은 아닙니다. 장기 의존성이 중요한 문제에서 LSTM 같은 구조를 살펴보는 이유가 여기에 있습니다.</li>
+<li><strong>시퀀스 원소는 숫자 하나라고 생각하기:</strong> 한 시점의 센서 입력은 여러 측정값을 담을 수 있고, 텍스트 토큰도 여러 차원의 벡터로 표현될 수 있습니다. 문장이나 기록의 길이가 서로 다를 수 있다는 점도 입력을 만들 때 고려해야 합니다.</li>
+</ul>
+<h3>확인 질문</h3>
+<ol>
+<li><code>[10, 12, 15]</code>와 <code>[15, 12, 10]</code>은 원소가 같아도 왜 서로 다른 시퀀스인가요?</li>
+<li>1차원 합성곱이 잘 찾을 수 있는 짧은 구간 패턴과, RNN의 상태 전달이 필요한 장거리 문맥의 예를 각각 들어 보세요.</li>
+<li>RNN에서 <math xmlns="http://www.w3.org/1998/Math/MathML" display="inline"><mrow><msub><mi>&#x1D421;</mi><mi>t</mi></msub></mrow></math>는 <math xmlns="http://www.w3.org/1998/Math/MathML" display="inline"><mrow><msub><mi>&#x1D431;</mi><mi>t</mi></msub></mrow></math>와 어떤 관계를 가지며, 다음 시점에 무엇을 전달하나요?</li>
+</ol>
+<h3>✍️ 직접 해보기</h3>
+<p>손글씨 이미지 분류, 문장 감정 분류, 시간별 기온 예측을 비교하는 표를 만드세요.</p>
+<ol>
+<li>각 입력을 “격자형 픽셀”, “순서가 있는 토큰”, “시간 순서의 측정값”처럼 구체적으로 적습니다.</li>
+<li>예측에 공간적 배치, 짧은 구간 패턴, 먼 과거의 문맥 중 무엇이 필요한지 표시하고 이유를 씁니다.</li>
+<li>가능한 모델 선택을 적습니다. 예를 들어 이미지에는 CNN, 짧은 시계열 패턴에는 1차원 합성곱, 장기 문맥이 중요할 때는 RNN 또는 LSTM을 검토할 수 있습니다.</li>
+<li>각 사례의 예측 대상이 숫자 범주, 감정 범주, 다음 시점의 기온 중 무엇인지 적습니다.</li>
+</ol>
+<p><strong>예시 답안의 점검 기준:</strong> 손글씨 이미지는 픽셀의 공간 배치가 핵심이며, 문장 감정 분류는 토큰 순서와 문맥을 고려해야 합니다. 기온 예측은 최근 변화만으로 충분한지, 계절처럼 먼 과거의 흐름까지 필요한지에 따라 모델 선택이 달라질 수 있습니다. 입력 구조와 필요한 정보의 범위를 모두 설명했다면 표를 제대로 완성한 것입니다.</p></section><section id="s2"><h2>3. 시퀀스 문제의 입력과 출력</h2><h3>왜 입력과 정답의 단위를 먼저 확인할까?</h3>
+<p>시퀀스 데이터는 여러 항목이 순서대로 이어진 데이터입니다. 문장은 단어가, 센서 기록은 시간에 따른 측정값이 차례로 놓입니다. 하지만 입력이 시퀀스라는 사실만으로 모델이 어떤 답을 내야 하는지는 정해지지 않습니다. 문장 전체의 감정을 맞힐 수도 있고, 각 단어에 품사를 붙일 수도 있으며, 과거 측정값으로 미래 값을 예측할 수도 있습니다.</p>
+<p>이 차이는 모델의 출력 구조와 학습 목표를 결정합니다. 입력과 정답의 단위를 잘못 짝지으면 모델이 문제에 맞지 않는 답을 학습하거나, 성능을 적절히 평가하지 못합니다. 따라서 모델을 고르기 전에 다음을 분명히 해야 합니다. <strong>무엇이 입력인가? 정답은 입력 전체에 하나인가, 각 위치에 하나인가, 아니면 미래에 하나 이상인가?</strong></p>
+<p>CNN 기초에서는 이미지의 공간 배치가 중요하다는 점을 확인했습니다. 시퀀스 문제에서는 여기에 <strong>순서와 대응 관계</strong>를 더 살펴봅니다. 같은 단어가 포함된 문장도 단어 순서가 바뀌면 뜻이 달라질 수 있고, 시간에 따른 측정값은 과거와 미래의 방향을 고려해야 하기 때문입니다.</p>
+<h3>개념 설명: 입력 시퀀스와 출력 단위</h3>
+<p>시퀀스 과제는 입력이 여러 항목으로 이루어진다는 공통점이 있지만, 입력과 출력의 연결 방식은 서로 다릅니다.</p>
+<table>
+<thead>
+<tr>
+<th>과제</th>
+<th>입력</th>
+<th>정답·예측 대상</th>
+<th>흔한 대응 방식</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>시퀀스 분류</td>
+<td>문장이나 신호처럼 순서가 있는 입력</td>
+<td>입력 전체를 대표하는 라벨</td>
+<td>입력 하나에 라벨 하나</td>
+</tr>
+<tr>
+<td>시퀀스 라벨링</td>
+<td>단어 또는 시간 관측값의 시퀀스</td>
+<td>각 위치의 분류 결과</td>
+<td>입력 위치마다 라벨 하나</td>
+</tr>
+<tr>
+<td>시계열 예측</td>
+<td>과거의 시간 순서 관측값</td>
+<td>다음 시점 또는 여러 미래 시점의 값</td>
+<td>과거 입력에서 미래 출력</td>
+</tr>
+</tbody>
+</table>
+<p>이 관계를 영화에 비유해 봅시다. 영화 전체의 장르를 맞히는 것은 <strong>영화 한 편에 답 하나</strong>를 붙이는 분류입니다. 각 장면에서 등장인물의 행동을 표시하는 것은 <strong>장면마다 답 하나</strong>를 붙이는 라벨링에 가깝습니다. 영화를 본 뒤 다음 장면을 예상하는 일은 과거 관측으로 미래를 예측하는 시계열 예측과 비슷합니다.</p>
+<p>RNN은 입력을 순서대로 읽으며 은닉 상태를 갱신하는 신경망입니다. 각 단계에서 현재 입력과 이전 상태를 함께 이용하므로, 앞에서 처리한 정보가 뒤의 처리에 반영될 수 있습니다. 다만 RNN을 사용한다고 해서 출력이 반드시 입력과 같은 길이가 되는 것은 아닙니다. 출력의 개수와 의미는 먼저 정한 과제에 달려 있습니다.</p>
+<h3>단계별 예시</h3>
+<h4>예시 1: 문장 전체를 분류하기</h4>
+<p>입력이 “배송이 빠르고 포장도 좋았다”이고 정답이 ‘긍정’이라고 합시다. 모델은 내부적으로 단어별 표현을 만들 수 있지만, 마지막에 내야 할 답은 문장 전체에 대한 라벨 하나입니다.</p>
+<p><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><mrow><mo stretchy="false">&#x00028;</mo><msub><mi>x</mi><mn>1</mn></msub><mo>&#x0002C;</mo><msub><mi>x</mi><mn>2</mn></msub><mo>&#x0002C;</mo><msub><mi>x</mi><mn>3</mn></msub><mo>&#x0002C;</mo><msub><mi>x</mi><mn>4</mn></msub><mo>&#x0002C;</mo><msub><mi>x</mi><mn>5</mn></msub><mo stretchy="false">&#x00029;</mo><mi>&#x027F6;</mi><mi>y</mi></mrow></math></p>
+<p>여기서 <math xmlns="http://www.w3.org/1998/Math/MathML" display="inline"><mrow><msub><mi>x</mi><mn>1</mn></msub><mo>&#x0002C;</mo><mi>&#x02026;</mi><mo>&#x0002C;</mo><msub><mi>x</mi><mn>5</mn></msub></mrow></math>는 순서대로 들어온 토큰이고, <math xmlns="http://www.w3.org/1998/Math/MathML" display="inline"><mrow><mi>y</mi></mrow></math>는 문장 전체의 감정 라벨입니다.</p>
+<p><strong>해설:</strong> 입력 길이가 다섯 토큰이어도 정답은 하나일 수 있습니다. 입력의 원소 수와 출력의 원소 수가 반드시 같지는 않습니다.</p>
+<h4>예시 2: 각 시점에 라벨 붙이기</h4>
+<p>기계 센서의 네 관측값을 보고, 각 시점이 정상인지 이상인지 판정한다고 합시다.</p>
+<pre><code class="language-text">입력: x1, x2, x3, x4
+정답: 정상, 정상, 이상, 이상
+</code></pre>
+<p><strong>해설:</strong> 이 예에서는 입력 시점마다 정답이 하나씩 대응합니다. 실제 문제에서는 일부 시점에만 라벨이 있거나, 입력과 출력의 길이가 다를 수도 있으므로 데이터의 정렬 기준을 확인해야 합니다.</p>
+<h4>예시 3: 과거에서 미래를 예측하기</h4>
+<p>지난 7일의 전력 사용량으로 다음 날의 사용량을 예측합니다.</p>
+<p><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><mrow><mo stretchy="false">&#x00028;</mo><msub><mi>x</mi><mrow><mi>t</mi><mo>&#x02212;</mo><mn>6</mn></mrow></msub><mo>&#x0002C;</mo><msub><mi>x</mi><mrow><mi>t</mi><mo>&#x02212;</mo><mn>5</mn></mrow></msub><mo>&#x0002C;</mo><mi>&#x02026;</mi><mo>&#x0002C;</mo><msub><mi>x</mi><mi>t</mi></msub><mo stretchy="false">&#x00029;</mo><mi>&#x027F6;</mi><msub><mi>y</mi><mrow><mi>t</mi><mo>&#x0002B;</mo><mn>1</mn></mrow></msub></mrow></math></p>
+<p>여기서 <math xmlns="http://www.w3.org/1998/Math/MathML" display="inline"><mrow><msub><mi>x</mi><mrow><mi>t</mi><mo>&#x02212;</mo><mn>6</mn></mrow></msub><mo>&#x0002C;</mo><mi>&#x02026;</mi><mo>&#x0002C;</mo><msub><mi>x</mi><mi>t</mi></msub></mrow></math>는 과거 관측값이고, <math xmlns="http://www.w3.org/1998/Math/MathML" display="inline"><mrow><msub><mi>y</mi><mrow><mi>t</mi><mo>&#x0002B;</mo><mn>1</mn></mrow></msub></mrow></math>은 예측할 다음 날의 값입니다.</p>
+<p><strong>해설:</strong> 입력은 과거의 시퀀스이고 정답은 미래의 값입니다. 며칠 앞까지 예측할지에 따라 출력은 하나일 수도, 여러 개일 수도 있습니다. 예측 시점 이후의 정보를 입력에 포함하면 실제로는 알 수 없는 정보를 이용하게 되므로 주의해야 합니다.</p>
+<h3>흔한 실수와 오개념</h3>
+<p>실제 오답 자료가 제공되지 않았으므로, 아래 항목은 이 주제에서 예상되는 실수입니다.</p>
+<ul>
+<li><strong>시퀀스 과제는 모두 다음 항목 예측이라고 생각하기:</strong> 문장 분류, 시점별 라벨링, 미래 예측은 출력의 의미와 단위가 서로 다릅니다.</li>
+<li><strong>입력과 출력의 길이는 항상 같다고 생각하기:</strong> 문장 전체 분류는 긴 입력에서 라벨 하나를 내고, 시계열 예측은 과거 입력에서 미래 값을 낼 수 있습니다.</li>
+<li><strong>시간 순서를 무시해 데이터를 섞기:</strong> 미래 예측 문제에서 시간 순서를 고려하지 않고 데이터를 나누면, 미래 정보가 학습이나 평가에 섞일 수 있습니다. 예측하려는 상황에 맞춰 과거로 학습하고 이후 기간으로 평가하는 식의 분할을 검토해야 합니다.</li>
+<li><strong>모델을 먼저 고르고 문제를 나중에 정하기:</strong> 입력, 정답, 예측 시점을 정해야 모델의 출력 형태와 평가 방법도 정할 수 있습니다.</li>
+<li><strong>순서가 있다는 이유만으로 RNN이 반드시 필요하다고 단정하기:</strong> 순서 정보가 실제 예측에 필요한지, 데이터의 성격과 목표가 무엇인지 함께 따져야 합니다.</li>
+</ul>
+<h3>확인 질문</h3>
+<ol>
+<li>문장 분류에서 입력이 토큰 시퀀스일 때, 정답은 입력의 각 토큰에 붙나요, 문장 전체에 붙나요?</li>
+<li>과거 7일의 값을 이용해 다음 날을 예측할 때, 예측 대상은 입력에 포함된 과거인가요, 아직 관측되지 않은 미래인가요?</li>
+<li>입력과 출력의 길이가 달라질 수 있는 과제 두 가지를 들고, 각각의 대응 방식을 설명해 보세요.</li>
+</ol>
+<h3>✍️ 직접 해보기</h3>
+<p>다음 세 사례를 표로 정리해 봅시다: <strong>문장 감정 분류</strong>, <strong>센서의 시점별 이상 탐지</strong>, <strong>과거 기온을 이용한 다음 날 기온 예측</strong>.</p>
+<ol>
+<li>각 사례의 입력이 무엇인지 씁니다. 예: 단어 시퀀스, 시간별 센서값, 과거 기온 기록.</li>
+<li>정답의 단위를 씁니다. 예: 문장당 라벨 하나, 관측 시점마다 라벨 하나, 미래 값 하나.</li>
+<li>순서가 예측에 왜 필요한지 한 문장으로 설명합니다.</li>
+<li>입력과 정답의 길이가 같을지, 다를 수 있는지 판단하고 근거를 덧붙입니다.</li>
+</ol>
+<p><strong>기대 결과:</strong> 세 사례를 모두 ‘시퀀스 문제’라고 뭉뚱그리지 않고, 입력의 순서와 정답의 단위에 따라 분류할 수 있어야 합니다. 특히 과거 시퀀스에서 미래 값을 예측하는 경우에는 예측 대상 시점과 입력에 포함되는 시점이 겹치지 않는지 확인합니다.</p></section><div class="box"><h3>✅ 핵심 정리</h3><ul><li>CNN은 합성곱 필터로 이미지의 공간 패턴을 특징 맵으로 만들고, 그 표현을 이용해 예측한다.</li><li>이미지에서는 공간적 배치가 중요하고, 시퀀스에서는 원소의 순서와 시간적 관계가 중요하다.</li><li>시퀀스의 순서가 바뀌면 문장의 의미나 시계열의 추세가 달라질 수 있다.</li><li>시퀀스 과제의 출력은 문장당 라벨 하나, 각 시점의 라벨, 미래 값 등으로 다양하다.</li><li>모델을 고르기 전에 입력의 형태, 순서 정보의 필요성, 정답의 단위를 먼저 정의한다.</li></ul></div><div class="box"><h3>📚 보급품 · 참고 서적과 강의</h3><ul><li class="ref"><a href="https://velog.io/@tmddn0311/CNN-tutorial" target="_blank" rel="noreferrer">딥러닝 튜토리얼 - CNN 훑어보기</a> <small>[글]</small><br>합성곱, 특징 맵, 필터 등 CNN의 기본 용어를 복습할 때 참고할 수 있습니다.</li><li class="ref"><a href="https://www.cs.toronto.edu/~tingwuwang/rnn_tutorial.pdf" target="_blank" rel="noreferrer">Recurrent Neural Network</a> <small>[강의]</small><br>시퀀스 과제의 필요성부터 기본 RNN, 기울기 문제, LSTM으로 이어지는 학습 경로를 확인하는 데 유용합니다.</li><li class="ref"><a href="https://www.mathworks.com/help/deeplearning/ug/sequence-classification-using-cnn-lstm-network.html" target="_blank" rel="noreferrer">Sequence Classification Using CNN-LSTM Network</a> <small>[문서]</small><br>CNN과 LSTM이 시퀀스 데이터에서 서로 다른 방식으로 특징을 처리하는 예를 확인할 수 있습니다.</li></ul></div></body></html>

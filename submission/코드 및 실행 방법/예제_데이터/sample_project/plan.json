@@ -1,0 +1,444 @@
+{
+  "title": "CNN 기초에서 LSTM까지: 시퀀스 학습 커리큘럼",
+  "background": "CNN의 전반적인 기초를 알고 있다고 했지만 구체적인 학습 성취나 세부 주제는 확인되지 않았습니다. 따라서 CNN을 처음부터 다시 학습하기보다 필요한 개념을 짧게 연결하고, 시퀀스 데이터와 RNN, LSTM에 집중하도록 구성했습니다.",
+  "goal": "시퀀스 데이터의 특징과 RNN의 순차 처리 원리를 이해하고, 일반 RNN의 장기 의존성 문제 및 LSTM의 셀 상태와 게이트 작동 방식을 설명하며, 간단한 시퀀스 과제에 LSTM을 적용하고 결과를 해석합니다.",
+  "known_knowledge": [
+    "CNN의 전반적인 기초 지식. 다만 합성곱, 풀링, 특징 맵 등 세부 항목별 이해 수준은 확인되지 않았습니다."
+  ],
+  "missing_knowledge": [
+    "이미지처럼 공간적 구조가 있는 입력과 순서가 있는 시퀀스 입력의 차이",
+    "시퀀스 데이터의 표현, 입력·정답 구조, 가변 길이 처리의 기초",
+    "RNN의 은닉 상태, 시간에 따른 순차 처리 및 파라미터 공유",
+    "시간에 따른 역전파, 기울기 소실·폭주와 장기 의존성 문제",
+    "LSTM의 셀 상태와 망각·입력·출력 게이트의 역할",
+    "간단한 LSTM 과제의 입력·출력 설계와 평가 방법"
+  ],
+  "skills": [
+    {
+      "name": "신경망·CNN 기초 이해",
+      "level": 2,
+      "evidence": "CNN 전반의 기초를 알고 있다고 밝혔습니다. 구체적인 개념 설명이나 프로젝트 성취는 제공되지 않아 기초 수준으로 평가했습니다."
+    },
+    {
+      "name": "CNN 특징 추출 이해",
+      "level": 2,
+      "evidence": "CNN 기초 지식에 포함될 수 있는 영역이나, 합성곱·풀링·특징 맵을 개별적으로 이해한다는 근거는 확인되지 않았습니다."
+    },
+    {
+      "name": "시퀀스 데이터 이해",
+      "level": 1,
+      "evidence": "시퀀스 데이터나 시간적 의존성을 학습했다는 정보가 없습니다."
+    },
+    {
+      "name": "RNN 구조와 순차 처리 이해",
+      "level": 1,
+      "evidence": "RNN의 은닉 상태나 순차 처리 원리에 관한 배경 지식이 언급되지 않았습니다."
+    },
+    {
+      "name": "LSTM 구조와 장기 의존성 이해",
+      "level": 1,
+      "evidence": "LSTM까지 학습하는 것이 목표이지만, 현재 LSTM 지식을 보여 주는 근거는 없습니다."
+    }
+  ],
+  "chapters": [
+    {
+      "id": "chapter_01",
+      "title": "CNN에서 시퀀스 학습으로",
+      "description": "CNN을 다시 학습하기보다 이미지 입력과 시퀀스 입력의 차이를 짧게 확인하고, 순서 정보가 필요한 문제에서 시퀀스 모델이 필요한 이유를 이해합니다.",
+      "difficulty": 2,
+      "estimated_hours": 1.5,
+      "prerequisites": [],
+      "sections": [
+        {
+          "id": "section_01_01",
+          "title": "CNN 핵심 흐름 확인",
+          "description": "기존에 알고 있는 CNN의 특징 추출과 분류 흐름을 시퀀스 모델과 비교할 만큼만 복습합니다.",
+          "learning_objectives": [
+            "CNN에서 입력 이미지가 특징 표현과 예측으로 이어지는 흐름을 요약한다.",
+            "필요할 경우 합성곱·특징 맵·풀링의 역할을 구분한다."
+          ]
+        },
+        {
+          "id": "section_01_02",
+          "title": "이미지와 시퀀스 입력의 차이",
+          "description": "공간적 구조를 가진 이미지와 순서에 의미가 있는 텍스트·시계열 데이터를 비교합니다.",
+          "learning_objectives": [
+            "이미지 입력과 시퀀스 입력에서 의미 있는 구조가 무엇인지 구분한다.",
+            "시퀀스에서 요소의 순서가 바뀌면 의미가 달라지는 사례를 든다."
+          ]
+        },
+        {
+          "id": "section_01_03",
+          "title": "시퀀스 문제의 입력과 출력",
+          "description": "문장 분류, 시점별 예측, 시계열 예측 사례의 입력과 예측 대상을 살펴봅니다.",
+          "learning_objectives": [
+            "시퀀스 과제에서 입력과 정답의 단위가 달라질 수 있음을 설명한다.",
+            "RNN을 학습할 필요가 있는 문제의 예를 제시한다."
+          ]
+        }
+      ],
+      "resources": [
+        {
+          "title": "합성곱 신경망(CNN) (기초 이론)",
+          "url": "https://www.youtube.com/watch?v=h1Io450Igrg",
+          "resource_type": "video",
+          "language": "한국어",
+          "description": "합성곱 필터, 특징 맵, 풀링과 CNN의 기본 흐름을 복습할 수 있는 자료입니다.",
+          "study_guide": "필요한 부분만 선택해 보고, 필터와 특징 맵이 하는 일을 짧게 정리하세요. CNN 전체를 다시 공부하기보다 이후 시퀀스 입력과 비교할 핵심 용어를 확인하는 데 사용하세요."
+        },
+        {
+          "title": "[이론] 컨볼루션 신경망 이론 CNN",
+          "url": "https://stroy-jy.tistory.com/58",
+          "resource_type": "article",
+          "language": "한국어",
+          "description": "이미지 특징 감지, ReLU와 풀링 등 CNN의 기본 개념을 다룹니다.",
+          "study_guide": "CNN 개념이 불확실한 부분만 골라 확인하세요. 이미지의 국소 특징 추출 흐름을 시퀀스의 순차 처리와 비교하는 메모를 작성하고, 블로그 설명은 다른 자료와 대조해 보세요."
+        }
+      ],
+      "practice": "이미지 분류, 문장 분류, 시계열 예측 사례를 고르고 각 사례의 입력 형태, 순서 정보의 필요성, 예측 대상이 무엇인지 표로 비교합니다.",
+      "completion_criteria": [
+        "CNN의 특징 추출 흐름을 간단히 요약할 수 있다.",
+        "시퀀스에서 순서 정보가 중요한 이유를 예시로 설명할 수 있다.",
+        "이미지 분류와 시퀀스 과제의 입력·출력 차이를 구분할 수 있다."
+      ],
+      "planet": "이미온",
+      "motto": "이미지에서 순서의 세계로"
+    },
+    {
+      "id": "chapter_02",
+      "title": "시퀀스 데이터와 시퀀스 모델링",
+      "description": "RNN에 들어가기 전에 시퀀스의 구성, 입력과 정답의 관계, 주요 과제 유형과 가변 길이 처리의 기초를 익힙니다.",
+      "difficulty": 2,
+      "estimated_hours": 2.5,
+      "prerequisites": [
+        "chapter_01"
+      ],
+      "sections": [
+        {
+          "id": "section_02_01",
+          "title": "시퀀스의 구성 요소",
+          "description": "시점, 토큰, 특징, 시퀀스 길이가 텍스트와 시계열에서 어떻게 나타나는지 살펴봅니다.",
+          "learning_objectives": [
+            "시퀀스의 각 요소와 그 순서를 구분한다.",
+            "텍스트 시퀀스와 다변량 시계열의 구성 방식을 비교한다."
+          ]
+        },
+        {
+          "id": "section_02_02",
+          "title": "시퀀스 입력과 정답의 관계",
+          "description": "전체 시퀀스에 하나의 라벨을 붙이는 경우와 각 시점마다 정답을 두는 경우를 비교합니다.",
+          "learning_objectives": [
+            "시퀀스 분류와 시점별 예측의 정답 구조를 구분한다.",
+            "입력 시점과 예측 대상이 어떻게 연결되는지 설명한다."
+          ]
+        },
+        {
+          "id": "section_02_03",
+          "title": "가변 길이·패딩·마스킹",
+          "description": "길이가 다른 시퀀스를 함께 처리할 때 패딩과 마스킹이 필요한 이유를 소개합니다.",
+          "learning_objectives": [
+            "가변 길이 시퀀스를 배치로 묶을 때 생기는 문제를 설명한다.",
+            "패딩과 마스킹의 목적을 구분한다."
+          ]
+        }
+      ],
+      "resources": [
+        {
+          "title": "Sequence Modeling: Recurrent and Recursive Nets",
+          "url": "https://www.deeplearningbook.org/contents/rnn.html",
+          "resource_type": "documentation",
+          "language": "영어",
+          "description": "Deep Learning 교재의 시퀀스 모델링 및 순환 신경망 관련 장입니다.",
+          "study_guide": "먼저 장의 도입부에서 시퀀스 모델링이 다루는 문제 유형을 확인하세요. 수식에 막히면 모델의 입력과 예측 대상부터 정리하고, 이후 RNN 구조를 학습할 때 다시 참고하세요."
+        }
+      ],
+      "practice": "문장 분류, 품사 태깅, 다음 시점 예측을 각각 시퀀스 분류·시점별 예측 등의 유형으로 분류하고 입력과 정답의 단위를 표시합니다.",
+      "completion_criteria": [
+        "시퀀스의 요소와 순서 정보를 설명할 수 있다.",
+        "시퀀스 분류와 시점별 예측의 차이를 설명할 수 있다.",
+        "가변 길이 입력에서 패딩과 마스킹이 필요한 이유를 말할 수 있다."
+      ],
+      "planet": "시퀀시아",
+      "motto": "순서 속 데이터의 구조"
+    },
+    {
+      "id": "chapter_03",
+      "title": "순환 신경망의 기본 구조",
+      "description": "RNN이 시퀀스 요소를 순차 처리하고 은닉 상태로 정보를 전달하는 방식을 익힙니다.",
+      "difficulty": 3,
+      "estimated_hours": 3.0,
+      "prerequisites": [
+        "chapter_02"
+      ],
+      "sections": [
+        {
+          "id": "section_03_01",
+          "title": "RNN의 순환 처리",
+          "description": "현재 입력과 이전 상태가 다음 상태 계산에 들어가는 기본 구조를 살펴봅니다.",
+          "learning_objectives": [
+            "RNN이 입력을 시점별로 처리하는 흐름을 설명한다.",
+            "이전 상태가 다음 시점의 계산에 사용되는 이유를 말한다."
+          ]
+        },
+        {
+          "id": "section_03_02",
+          "title": "은닉 상태와 시간축 전개",
+          "description": "은닉 상태가 과거 정보를 요약하는 역할과 RNN을 시간축으로 펼쳐 그리는 방법을 익힙니다.",
+          "learning_objectives": [
+            "은닉 상태가 시점 사이에 전달되는 정보를 나타냄을 설명한다.",
+            "시간축으로 펼친 RNN에서 같은 파라미터가 반복 사용됨을 확인한다."
+          ]
+        },
+        {
+          "id": "section_03_03",
+          "title": "RNN의 입출력 형태",
+          "description": "입력과 출력의 수에 따라 달라지는 시퀀스 과제 구성을 살펴봅니다.",
+          "learning_objectives": [
+            "전체 시퀀스 입력으로 하나의 예측을 만드는 구조를 설명한다.",
+            "각 시점에서 출력하는 구조가 필요한 문제의 예를 든다."
+          ]
+        },
+        {
+          "id": "section_03_04",
+          "title": "추론 흐름 추적",
+          "description": "짧은 시퀀스를 따라 입력, 은닉 상태, 출력을 순서대로 기록합니다.",
+          "learning_objectives": [
+            "작은 예제의 상태 전달 흐름을 단계별로 표현한다.",
+            "RNN의 입력·은닉 상태·출력 관계를 그림으로 나타낸다."
+          ]
+        }
+      ],
+      "resources": [
+        {
+          "title": "Lecture 10: Recurrent Neural Networks",
+          "url": "https://cs231n.stanford.edu/slides/2021/lecture_10.pdf",
+          "resource_type": "course",
+          "language": "영어",
+          "description": "Stanford CS231n 강의 자료로, RNN의 순차 처리와 시간축 전개를 다룹니다.",
+          "study_guide": "시간축으로 펼친 RNN 그림을 찾아 입력, 은닉 상태, 출력의 연결을 따라가세요. 같은 함수와 파라미터가 각 시점에서 반복되는 이유를 자신의 말로 설명하고, 처음에는 복잡한 수식보다 구조 그림을 우선 학습하세요."
+        },
+        {
+          "title": "Sequence Modeling: Recurrent and Recursive Nets",
+          "url": "https://www.deeplearningbook.org/contents/rnn.html",
+          "resource_type": "documentation",
+          "language": "영어",
+          "description": "RNN의 구조와 시퀀스 모델링을 다루는 교재 장입니다.",
+          "study_guide": "RNN의 기본 계산과 시간에 따른 정보 전달을 중심으로 읽으세요. 각 기호를 입력, 상태, 출력으로 구분해 표기하고, 수식이 어려우면 해당 계산을 시간축 그림으로 다시 표현하세요."
+        },
+        {
+          "title": "Sequence Models and Long Short-Term Memory Networks",
+          "url": "https://pytorch.org/tutorials/beginner/nlp/sequence_models_tutorial.html",
+          "resource_type": "tutorial",
+          "language": "영어",
+          "description": "PyTorch 튜토리얼로, 시퀀스 모델 구현과 LSTM 사용 예제를 제공합니다.",
+          "study_guide": "실습을 시작하기 전에 입력 시퀀스, 은닉 상태, 출력이 코드의 어느 부분에 해당하는지 표시하세요. 튜토리얼의 API나 코드가 현재 환경에서 그대로 실행되는지 먼저 확인하고, 실행 결과를 구조 이해의 보조 자료로 활용하세요."
+        }
+      ],
+      "practice": "짧은 입력 시퀀스의 각 시점에서 입력, 이전 은닉 상태, 갱신된 은닉 상태, 출력을 도식 또는 표로 나타냅니다.",
+      "completion_criteria": [
+        "RNN에서 은닉 상태가 시점 사이에 전달되는 이유를 설명할 수 있다.",
+        "시간축으로 펼친 RNN에서 파라미터 공유가 무엇인지 설명할 수 있다.",
+        "간단한 시퀀스의 처리 흐름을 그림이나 표로 표현할 수 있다."
+      ],
+      "planet": "레쿠르",
+      "motto": "은닉 상태가 잇는 시간"
+    },
+    {
+      "id": "chapter_04",
+      "title": "RNN 학습과 장기 의존성 문제",
+      "description": "RNN을 시간에 따라 학습할 때의 역전파를 개괄하고, 기울기 소실·폭주와 장기 의존성 문제가 LSTM의 동기가 되는 이유를 살펴봅니다.",
+      "difficulty": 4,
+      "estimated_hours": 3.5,
+      "prerequisites": [
+        "chapter_03"
+      ],
+      "sections": [
+        {
+          "id": "section_04_01",
+          "title": "시간에 따른 역전파",
+          "description": "RNN에서 오차가 여러 시점을 거슬러 전달되는 기본 원리를 학습합니다.",
+          "learning_objectives": [
+            "RNN의 학습에서 시간축을 따라 기울기가 전달되는 이유를 설명한다.",
+            "여러 시점에 걸친 계산이 학습에 미치는 영향을 개괄한다."
+          ]
+        },
+        {
+          "id": "section_04_02",
+          "title": "기울기 소실과 기울기 폭주",
+          "description": "기울기가 매우 작아지거나 커지는 현상과 각 현상이 학습에 주는 영향을 구분합니다.",
+          "learning_objectives": [
+            "기울기 소실과 폭주의 차이를 설명한다.",
+            "기울기 크기 변화가 이전 시점의 정보 학습에 미치는 영향을 말한다."
+          ]
+        },
+        {
+          "id": "section_04_03",
+          "title": "장기 의존성과 LSTM의 동기",
+          "description": "먼 과거의 정보가 현재 예측에 필요할 때 일반 RNN 학습이 어려워지는 이유를 살펴봅니다.",
+          "learning_objectives": [
+            "장기 의존성이 필요한 문제의 예를 든다.",
+            "일반 RNN의 한계가 LSTM 같은 구조의 필요성으로 이어지는 이유를 설명한다."
+          ]
+        }
+      ],
+      "resources": [
+        {
+          "title": "Sequence Modeling: Recurrent and Recursive Nets",
+          "url": "https://www.deeplearningbook.org/contents/rnn.html",
+          "resource_type": "documentation",
+          "language": "영어",
+          "description": "RNN에서 장기 의존성을 학습하기 어려운 문제와 그 배경을 다룹니다.",
+          "study_guide": "장기 의존성을 다루는 부분을 중심으로 읽으세요. 역전파에서 여러 시점의 미분값이 연결되는 이유를 확인하고, 기울기가 작아지거나 커질 때 어떤 학습 문제가 생기는지 따로 정리하세요."
+        },
+        {
+          "title": "Recurrent Neural Network, RNN",
+          "url": "https://cord-ai.tistory.com/54",
+          "resource_type": "article",
+          "language": "한국어",
+          "description": "RNN의 역전파 과정과 기울기 소실·폭주 문제, LSTM의 필요성을 설명하는 한국어 보조 자료입니다.",
+          "study_guide": "기울기 소실과 폭주의 원인 및 결과를 표로 정리하세요. 블로그의 설명과 주장은 교재 자료와 대조해 확인하고, 핵심은 수식의 세부 암기보다 장기 의존성에 주는 영향으로 요약하세요."
+        }
+      ],
+      "practice": "먼 과거의 정보가 현재 예측에 필요한 간단한 시퀀스 문제를 설계하고, 일반 RNN에서 예상되는 학습 어려움과 관찰할 징후를 설명합니다.",
+      "completion_criteria": [
+        "시간에 따른 역전파가 무엇을 의미하는지 개괄적으로 설명할 수 있다.",
+        "기울기 소실과 기울기 폭주의 차이를 설명할 수 있다.",
+        "장기 의존성 문제가 LSTM을 학습할 동기가 되는 이유를 설명할 수 있다."
+      ],
+      "planet": "그라디아",
+      "motto": "기울기와 장기 기억의 한계"
+    },
+    {
+      "id": "chapter_05",
+      "title": "LSTM 구조와 정보 흐름",
+      "description": "셀 상태와 망각·입력·출력 게이트를 학습하고, LSTM이 정보를 유지·추가·출력하는 흐름을 이해합니다.",
+      "difficulty": 4,
+      "estimated_hours": 4.0,
+      "prerequisites": [
+        "chapter_04"
+      ],
+      "sections": [
+        {
+          "id": "section_05_01",
+          "title": "셀 상태와 은닉 상태",
+          "description": "셀 상태와 은닉 상태의 역할을 구분하고, 상태가 시점 사이에 전달되는 방식을 살펴봅니다.",
+          "learning_objectives": [
+            "셀 상태와 은닉 상태의 역할 차이를 설명한다.",
+            "LSTM에서 두 상태가 다음 시점으로 전달되는 흐름을 나타낸다."
+          ]
+        },
+        {
+          "id": "section_05_02",
+          "title": "망각 게이트",
+          "description": "이전 셀 상태의 정보를 유지하거나 줄이는 게이트의 역할을 학습합니다.",
+          "learning_objectives": [
+            "망각 게이트가 이전 정보에 미치는 영향을 설명한다.",
+            "정보를 유지하거나 줄여야 할 상황의 예를 든다."
+          ]
+        },
+        {
+          "id": "section_05_03",
+          "title": "입력 게이트와 후보 정보",
+          "description": "새 정보를 셀 상태에 반영하는 과정을 살펴봅니다.",
+          "learning_objectives": [
+            "입력 게이트가 새 정보 반영을 조절하는 역할을 설명한다.",
+            "후보 정보와 기존 셀 상태의 갱신 관계를 개괄한다."
+          ]
+        },
+        {
+          "id": "section_05_04",
+          "title": "출력 게이트와 시점별 계산",
+          "description": "셀 상태에서 현재 은닉 표현을 만드는 과정을 따라가며 한 시점의 계산을 정리합니다.",
+          "learning_objectives": [
+            "출력 게이트가 현재 은닉 상태에 미치는 영향을 설명한다.",
+            "한 시점에서 LSTM 상태가 갱신되는 순서를 말할 수 있다."
+          ]
+        }
+      ],
+      "resources": [
+        {
+          "title": "Understanding LSTM Networks",
+          "url": "https://colah.github.io/posts/2015-08-Understanding-LSTMs",
+          "resource_type": "article",
+          "language": "영어",
+          "description": "셀 상태와 게이트의 정보 흐름을 직관적인 그림과 함께 설명하는 자료입니다.",
+          "study_guide": "먼저 셀 상태가 시퀀스를 따라 전달되는 그림을 확인하세요. 이어 망각·입력·출력 게이트가 각각 어떤 정보를 조절하는지 표로 정리하고, 한 시점의 상태 갱신 순서를 자신의 말로 설명하세요. 수식이나 세부 표현은 다른 학습 자료와 대조해 보세요."
+        },
+        {
+          "title": "Sequence Models and Long Short-Term Memory Networks",
+          "url": "https://pytorch.org/tutorials/beginner/nlp/sequence_models_tutorial.html",
+          "resource_type": "tutorial",
+          "language": "영어",
+          "description": "PyTorch에서 시퀀스 모델과 LSTM을 사용하는 예제를 제공합니다.",
+          "study_guide": "예제 코드에서 LSTM의 입력과 은닉 상태가 어디서 만들어지고 어떻게 전달되는지 표시하세요. 현재 PyTorch 환경에서 코드가 실행되는지 확인한 뒤, 코드의 텐서 차원과 앞서 학습한 셀 상태·은닉 상태 개념을 연결해 보세요."
+        },
+        {
+          "title": "Sequence Modeling: Recurrent and Recursive Nets",
+          "url": "https://www.deeplearningbook.org/contents/rnn.html",
+          "resource_type": "documentation",
+          "language": "영어",
+          "description": "RNN 계열 모델과 게이트형 순환 구조를 포함하는 교재 장입니다.",
+          "study_guide": "게이트형 RNN 및 LSTM 관련 부분을 읽으며 셀 상태와 게이트의 역할을 그림으로 정리하세요. 설명이 추상적으로 느껴지면 Colah 자료의 그림과 비교한 뒤, 교재에서 사용한 개념을 용어별로 메모하세요."
+        }
+      ],
+      "practice": "한 시점의 입력과 이전 상태를 출발점으로 삼아, 망각·입력·출력 게이트가 어떤 정보를 조절하는지 단계별 표와 그림으로 나타냅니다.",
+      "completion_criteria": [
+        "셀 상태와 은닉 상태의 역할을 구분할 수 있다.",
+        "망각·입력·출력 게이트의 역할을 각각 설명할 수 있다.",
+        "한 시점에서 정보가 갱신되고 출력되는 흐름을 순서대로 설명할 수 있다."
+      ],
+      "planet": "루스테라",
+      "motto": "게이트가 여는 기억의 흐름"
+    },
+    {
+      "id": "chapter_06",
+      "title": "LSTM 적용과 결과 해석",
+      "description": "학습한 시퀀스 모델링과 LSTM 구조를 간단한 텍스트 또는 시계열 과제에 연결합니다. 확인된 검색 자료만 제공하며, 독립적인 응용 자료는 충분히 확인되지 않아 자료를 추가로 생성하지 않았습니다.",
+      "difficulty": 5,
+      "estimated_hours": 3.5,
+      "prerequisites": [
+        "chapter_02",
+        "chapter_05"
+      ],
+      "sections": [
+        {
+          "id": "section_06_01",
+          "title": "과제와 입출력 구조 선택",
+          "description": "시퀀스 전체를 분류할지, 각 시점마다 예측할지 정하고 이에 맞는 출력 구조를 설계합니다.",
+          "learning_objectives": [
+            "텍스트 분류 또는 시계열 예측 과제를 하나 선택한다.",
+            "선택한 과제의 입력, 정답, 출력 단위를 정한다."
+          ]
+        },
+        {
+          "id": "section_06_02",
+          "title": "데이터 구성과 평가 계획",
+          "description": "데이터 분할과 평가 지표를 정하고, 비교 기준을 마련합니다.",
+          "learning_objectives": [
+            "학습 데이터와 평가 데이터를 분리해야 하는 이유를 설명한다.",
+            "과제에 맞는 평가 지표와 간단한 기준선을 선정한다."
+          ]
+        },
+        {
+          "id": "section_06_03",
+          "title": "예측 결과와 오류 분석",
+          "description": "예측 결과와 실패 사례를 살펴보고 모델의 한계와 다음 개선 방향을 설명합니다.",
+          "learning_objectives": [
+            "평가 결과를 선택한 과제의 지표에 따라 해석한다.",
+            "오류 사례를 바탕으로 데이터·모델·평가의 한계를 구분한다."
+          ]
+        }
+      ],
+      "resources": [],
+      "practice": "텍스트 분류 또는 시계열 예측 중 하나를 선택해 데이터 입력 형식, LSTM 입출력 구조, 데이터 분할, 기준선, 평가 지표, 오류 분석 방법을 계획합니다. 구현을 진행한다면 chapter_05의 PyTorch 튜토리얼을 코드 구조 참고용으로 활용하되, 해당 자료가 선택한 과제에 직접 맞는다고 가정하지 않습니다.",
+      "completion_criteria": [
+        "선택한 과제의 입력·정답 구조와 LSTM 출력 형태를 설명할 수 있다.",
+        "데이터 분할 방식과 평가 지표를 선택하고 그 이유를 말할 수 있다.",
+        "결과와 오류 사례를 바탕으로 모델의 한계 또는 개선 방향을 하나 이상 제안할 수 있다."
+      ],
+      "planet": "아플리카",
+      "motto": "LSTM으로 시퀀스를 풀어내기"
+    }
+  ],
+  "galaxy": "시퀀스 학습 은하"
+}
