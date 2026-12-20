@@ -82,7 +82,7 @@ Python 3.10 이상, Node.js 20 이상, OpenAI·Tavily API 키가 필요합니다
 
 ```sh
 # 소스: 코드 및 실행 방법/소스코드_fd146d4.zip 압축 해제, 또는
-git clone https://github.com/parkjunsu3321/langchain_deepagent
+git clone https://github.com/parkjunsu3321/Milky_AI
 cd langchain_deepagent && git checkout fd146d4
 
 python -m venv .venv
