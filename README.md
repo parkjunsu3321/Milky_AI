@@ -1,8 +1,12 @@
 # AI 학습 플래너 (langchain_deepagent)
 
+**한국어** | [English](<submission/코드 및 실행 방법/03_README.en.md>)
+
 배경 지식과 학습 목표를 입력하면 딥에이전트가 챕터 단위 커리큘럼을 짜고, 챕터마다 강의·튜터 대화·퀴즈·약점 피드백으로 학습을 이어가는 데스크톱 앱입니다.
 
-- 대회 페이지: https://aifactory.space/ko/competitions/9326
+작품명: **Milky AI** · 팀명: **Ark**
+
+> **대회 제출작.** 본 산출물은 LangChain KR(랭체인코리아)이 주최하고 AIFactory(인공지능팩토리)가 주관하는 “2026 LangChain Personal Agent Hackathon”([대회 페이지](https://aifactory.space/ko/competitions/9326))에 제출하기 위해 작성했습니다.
 
 ![아키텍처](architecture.svg)
 
@@ -56,7 +60,14 @@ EVAL_MODEL=...     # 선택, 강의 섹션 평가용 모델(없으면 MODEL)
 VERIFY_MODEL=...   # 선택, 퀴즈 문항 검증용 모델(없으면 MODEL)
 ```
 
-논문 근거로 넣은 기능(강의 평가·재작성, 문항 검증, 보충 강의, 숙달 기록, 튜터 힌트)과 그 근거는 `docs/논문_근거_수정계획.md`, 구현 설명은 `docs/수정_방법.html`에 있습니다. LLM 없이 도는 검사는 `python tests/test_core.py`입니다.
+논문 근거로 넣은 기능(강의 평가·재작성, 문항 검증, 보충 강의, 숙달 기록, 튜터 힌트)과 그 근거는 `docs/논문_근거_수정계획.md`, 구현 설명은 `docs/수정_방법.html`에 있습니다.
+
+API 키 없이 확인할 수 있는 검사는 두 가지입니다.
+
+```bash
+python tests/test_core.py                        # LLM 없이 도는 회귀 검사 15건
+python "submission/핵심 실행 기록/records.py"     # 실행 기록 10건을 예제 데이터와 대조, 409·중복 요청·403 동작 확인
+```
 
 ## 실행
 
@@ -97,3 +108,15 @@ $env:PYTHON = "python"; npm start
 | GET | `/api/jobs/{jid}` | 백그라운드 작업 상태 조회 |
 
 시간이 걸리는 작업(계획·이름 짓기·강의·퀴즈·채점)은 작업 ID를 바로 반환합니다. 결과는 `/api/jobs/{jid}`를 조회해 받습니다.
+
+## Deep Agents 사용 범위
+
+`main.py`의 `create_deep_agent(model, subagents=[knowledge-analyzer, chapter-builder, resource-researcher, curriculum-reviewer], response_format=StudyGraph)`가 학습 계획을 만듭니다. 자료 검색 도구(Tavily)는 `resource-researcher`만 쓰고, 결과는 `validate_graph`가 챕터 ID·중복·선수 ID·순환을 검사해 실패하면 오류를 붙여 최대 3번 다시 요청합니다. 이후 단계(강의, 튜터, 퀴즈, 채점, 약점 분석, 보충 강의, 위성·갈래)는 `backend/llm_tasks.py`의 구조화 출력 LLM 호출입니다.
+
+## 한계
+
+- 계획, 강의, 문항, 채점이 모델 응답에 의존하고 검증도 LLM이 하므로 오류를 완전히 걸러 내지 못합니다.
+- Deep Agents는 계획 생성에만 쓰고, 강의·퀴즈·채점은 고정된 처리 순서입니다.
+- 학습 효과를 사람 대상으로 측정하지 않았습니다. 예제 데이터는 프로젝트 1개, 채점 1회입니다.
+- 한 PC, 한 사용자, 파일 저장 기준이며 설치 파일(exe)은 없습니다. OpenAI API를 쓰므로 인터넷 연결이 필요합니다.
+- 이미지 주소 확인과 실제 접속 사이에 DNS가 바뀌는 경우(DNS rebinding)는 막지 못합니다.

@@ -1,0 +1,50 @@
+{
+  "id": "06-grade",
+  "kind": "실행",
+  "title": "채점과 약점 분석",
+  "source": "sample_project",
+  "situation": {
+    "chapter": "chapter_01",
+    "mcq": 10,
+    "short": 3
+  },
+  "decision": "객관식은 정답 대조, 주관식은 LLM 이 문항당 0~2점 채점. 틀린 개념을 묶어 근거와 복습 방법 작성, 개념별 숙달 누적",
+  "result": {
+    "score": 12,
+    "max_score": 16,
+    "ratio": 0.75,
+    "passed": true,
+    "wrong_mcq": 4,
+    "short_scores": [
+      2,
+      2,
+      2
+    ],
+    "weaknesses": [
+      "특징 맵 크기 계산",
+      "특징 맵의 크기 변화",
+      "시퀀스 전체 분류",
+      "미래 값 예측의 입력과 출력"
+    ],
+    "example": {
+      "screen_no": 4,
+      "question": "28×28×1 입력에 3×3 필터 8개를 간격 1, 패딩 없이 적용한 뒤 2×2 풀링을 하면 결과 형태는?",
+      "chosen": "26×26×8",
+      "answer": "13×13×8",
+      "explanation": "합성곱 후 공간 크기는 28−3+1=26이고 채널 수는 필터 수인 8이다. 2×2 풀링은 공간 크기를 13×13으로 줄이며 채널 수는 유지한다.",
+      "llm_weakness_evidence": "문항 3에서 28×28 입력에 3×3 필터를 적용한 뒤 풀링한 형태로 13×13×1을 골랐습니다. 정답은 13×13×8이며, 채널 수는 필터 수인 8로 유지됩니다.",
+      "note": "이 채점은 문항 번호를 1부터 넘기는 수정(커밋 7cf2075) 전에 실행되어 약점 설명의 '문항 3'은 0부터 센 번호(화면 4번)이고, 고른 답도 실제 기록(26×26×8)과 다르게 적혔다. 점수와 정오 판정은 코드가 계산해 영향 없음"
+    },
+    "mastery_concepts": 13
+  },
+  "evidence": [
+    {
+      "file": "results_chapter_01.json",
+      "path": "[0]"
+    },
+    {
+      "file": "progress.json",
+      "path": "chapters.chapter_01"
+    }
+  ]
+}

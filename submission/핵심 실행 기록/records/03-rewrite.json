@@ -1,0 +1,39 @@
+{
+  "id": "03-rewrite",
+  "kind": "수정",
+  "title": "강의 섹션 평가 후 재작성",
+  "source": "sample_project",
+  "situation": {
+    "lecture": "chapter_02",
+    "section": "시퀀스 입력과 정답의 관계"
+  },
+  "decision": "6개 기준 평가 평균 또는 정확성이 8.0 미만이면 평가 의견을 넣어 다시 씀(섹션당 최대 2회)",
+  "result": {
+    "rounds": [
+      7.0,
+      8.17,
+      8.33
+    ],
+    "same_rule_in_chapter_01": {
+      "CNN 핵심 흐름 확인": [
+        7.6,
+        8.6
+      ],
+      "이미지와 시퀀스 입력의 차이": [
+        7.8,
+        8.0
+      ]
+    }
+  },
+  "evidence": [
+    {
+      "file": "lecture_chapter_02.json",
+      "path": "sections[시퀀스 입력과 정답의 관계].quality.rounds",
+      "value": [
+        7.0,
+        8.17,
+        8.33
+      ]
+    }
+  ]
+}

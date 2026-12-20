@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 730" width="900" height="730" font-family="'Segoe UI', Arial, sans-serif">
+<defs>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8b9aab"/></marker>
+<marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0070F3"/></marker>
+<marker id="ao" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#EA580C"/></marker>
+</defs>
+<rect width="900" height="730" fill="#ffffff"/>
+
+<!-- 1 입력 -->
+<circle cx="44" cy="24" r="11" fill="#1a2332"/><text x="44" y="28.5" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">1</text><text x="62" y="28.5" font-size="13" fill="#4a5d6f" font-weight="700">Input</text>
+<rect x="150" y="40" width="200" height="44" rx="10" fill="#ffffff" stroke="#c5ced8" stroke-width="1.5"/><text x="250" y="68.5" text-anchor="middle" font-size="15" font-weight="700" fill="#1a2332">Current knowledge</text>
+<rect x="410" y="40" width="200" height="44" rx="10" fill="#ffffff" stroke="#c5ced8" stroke-width="1.5"/><text x="510" y="68.5" text-anchor="middle" font-size="15" font-weight="700" fill="#1a2332">Learning goal</text>
+<path d="M250,84 L250,110" stroke="#8b9aab" stroke-width="1.6" fill="none"/><path d="M510,84 L510,110" stroke="#8b9aab" stroke-width="1.6" fill="none"/><path d="M250,110 L510,110" stroke="#8b9aab" stroke-width="1.6" fill="none"/><path d="M380,110 L380,158" stroke="#8b9aab" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+
+<!-- 2 플래너 -->
+<circle cx="44" cy="144" r="11" fill="#1a2332"/><text x="44" y="148.5" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">2</text><text x="62" y="148.5" font-size="13" fill="#4a5d6f" font-weight="700">Planner</text>
+<rect x="32" y="160" width="696" height="52" rx="10" fill="#EAF3FF" stroke="#0070F3" stroke-width="1.5"/><text x="380" y="182.5" text-anchor="middle" font-size="15" font-weight="700" fill="#0070F3">Deep Agents study planner</text><text x="380" y="202.5" text-anchor="middle" font-size="12.5" fill="#4a5d6f">deepagents · each step delegated to a subagent</text>
+<path d="M380,212 L380,256" stroke="#8b9aab" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+
+<!-- 3 서브에이전트 -->
+<circle cx="44" cy="242" r="11" fill="#1a2332"/><text x="44" y="246.5" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">3</text><text x="62" y="246.5" font-size="13" fill="#4a5d6f" font-weight="700">Subagents</text>
+<rect x="32" y="258" width="156" height="52" rx="10" fill="#ffffff" stroke="#c5ced8" stroke-width="1.5"/><text x="110" y="280.5" text-anchor="middle" font-size="15" font-weight="700" fill="#1a2332">Knowledge gaps</text><text x="110" y="300.5" text-anchor="middle" font-size="12" fill="#4a5d6f">known · missing</text>
+<rect x="212" y="258" width="156" height="52" rx="10" fill="#ffffff" stroke="#c5ced8" stroke-width="1.5"/><text x="290" y="280.5" text-anchor="middle" font-size="15" font-weight="700" fill="#1a2332">Chapter design</text><text x="290" y="300.5" text-anchor="middle" font-size="12" fill="#4a5d6f">sections · prerequisites</text>
+<rect x="392" y="258" width="156" height="52" rx="10" fill="#ffffff" stroke="#c5ced8" stroke-width="1.5"/><text x="470" y="280.5" text-anchor="middle" font-size="15" font-weight="700" fill="#1a2332">Resource search</text><text x="470" y="300.5" text-anchor="middle" font-size="12" fill="#4a5d6f">real links per chapter</text>
+<rect x="572" y="258" width="156" height="52" rx="10" fill="#ffffff" stroke="#c5ced8" stroke-width="1.5"/><text x="650" y="280.5" text-anchor="middle" font-size="15" font-weight="700" fill="#1a2332">Curriculum review</text><text x="650" y="300.5" text-anchor="middle" font-size="12" fill="#4a5d6f">gaps · order check</text>
+<path d="M188,284 L210,284" stroke="#8b9aab" stroke-width="1.6" fill="none" marker-end="url(#a)"/><path d="M368,284 L390,284" stroke="#8b9aab" stroke-width="1.6" fill="none" marker-end="url(#a)"/><path d="M548,284 L570,284" stroke="#8b9aab" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<rect x="752" y="258" width="120" height="52" rx="10" fill="#ffffff" stroke="#8b9aab" stroke-width="1.5" stroke-dasharray="5 4"/><text x="812" y="280.5" text-anchor="middle" font-size="14" font-weight="700" fill="#1a2332">Tavily</text><text x="812" y="300.5" text-anchor="middle" font-size="12.5" fill="#4a5d6f">web search</text>
+<path d="M470,310 L470,328 L812,328 L812,312" stroke="#8b9aab" stroke-width="1.4" stroke-dasharray="3 3" fill="none" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="640" y="344" text-anchor="middle" font-size="12" fill="#4a5d6f">URLs only from search results</text>
+<path d="M380,310 L380,354" stroke="#8b9aab" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+
+<!-- 4 그래프 검증 -->
+<circle cx="44" cy="340" r="11" fill="#1a2332"/><text x="44" y="344.5" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">4</text><text x="62" y="344.5" font-size="13" fill="#4a5d6f" font-weight="700">Graph check</text>
+<rect x="32" y="356" width="696" height="52" rx="10" fill="#ffffff" stroke="#8b9aab" stroke-width="1.5" stroke-dasharray="5 4"/><text x="380" y="378.5" text-anchor="middle" font-size="15" font-weight="700" fill="#1a2332">Chapter dependency check</text><text x="380" y="398.5" text-anchor="middle" font-size="12.5" fill="#4a5d6f">catches missing prerequisites and cycles</text>
+<path d="M728,382 L886,382 L886,186 L732,186" stroke="#EA580C" stroke-width="1.6" fill="none" marker-end="url(#ao)" stroke-dasharray="5 4"/><text x="880" y="374" text-anchor="end" font-size="12.5" fill="#EA580C" font-weight="700">on fail: retry ≤3</text>
+<path d="M380,408 L380,430 L140,430 L140,452" stroke="#8b9aab" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+
+<!-- 5 챕터 학습 -->
+<circle cx="44" cy="438" r="11" fill="#1a2332"/><text x="44" y="442.5" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">5</text><text x="62" y="442.5" font-size="13" fill="#4a5d6f" font-weight="700">Chapter study</text>
+<rect x="32" y="454" width="216" height="56" rx="10" fill="#FFF4EC" stroke="#EA580C" stroke-width="1.5"/><text x="140" y="478.5" text-anchor="middle" font-size="15" font-weight="700" fill="#EA580C">Lecture</text><text x="140" y="498.5" text-anchor="middle" font-size="12.5" fill="#4a5d6f">from search results · saved as HTML</text>
+<rect x="272" y="454" width="216" height="56" rx="10" fill="#FFF4EC" stroke="#EA580C" stroke-width="1.5"/><text x="380" y="478.5" text-anchor="middle" font-size="15" font-weight="700" fill="#EA580C">AI tutor</text><text x="380" y="498.5" text-anchor="middle" font-size="12.5" fill="#4a5d6f">answers from the lecture</text>
+<rect x="512" y="454" width="216" height="56" rx="10" fill="#FFF4EC" stroke="#EA580C" stroke-width="1.5"/><text x="620" y="478.5" text-anchor="middle" font-size="15" font-weight="700" fill="#EA580C">Quiz</text><text x="620" y="498.5" text-anchor="middle" font-size="12.5" fill="#4a5d6f">4-choice MCQ · short answer</text>
+<path d="M248,482 L270,482" stroke="#EA580C" stroke-width="1.6" fill="none" marker-end="url(#ao)"/><path d="M488,482 L510,482" stroke="#EA580C" stroke-width="1.6" fill="none" marker-end="url(#ao)"/>
+<path d="M620,510 L620,554" stroke="#8b9aab" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+
+<!-- 6 채점 -->
+<circle cx="44" cy="540" r="11" fill="#1a2332"/><text x="44" y="544.5" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">6</text><text x="62" y="544.5" font-size="13" fill="#4a5d6f" font-weight="700">Grading</text>
+<rect x="32" y="556" width="696" height="52" rx="10" fill="#ffffff" stroke="#c5ced8" stroke-width="1.5"/><text x="380" y="578.5" text-anchor="middle" font-size="15" font-weight="700" fill="#1a2332">Grading · weakness analysis</text><text x="380" y="598.5" text-anchor="middle" font-size="12.5" fill="#4a5d6f">MCQ: answer key · short answer: LLM-graded (2 pts each) · finds missed concepts</text>
+<path d="M197,608 L197,652" stroke="#8b9aab" stroke-width="1.6" fill="none" marker-end="url(#a)"/><path d="M563,608 L563,652" stroke="#8b9aab" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+
+<!-- 7 진도 -->
+<circle cx="44" cy="638" r="11" fill="#1a2332"/><text x="44" y="642.5" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">7</text><text x="62" y="642.5" font-size="13" fill="#4a5d6f" font-weight="700">Progress</text>
+<rect x="52" y="654" width="290" height="52" rx="10" fill="#EEFBF2" stroke="#16A34A" stroke-width="1.5"/><text x="197" y="676.5" text-anchor="middle" font-size="15" font-weight="700" fill="#16A34A">Pass · next chapter unlocks</text><text x="197" y="696.5" text-anchor="middle" font-size="12.5" fill="#4a5d6f">score ≥ 70%</text>
+<rect x="418" y="654" width="290" height="52" rx="10" fill="#ffffff" stroke="#0070F3" stroke-width="1.5" stroke-dasharray="5 4"/><text x="563" y="676.5" text-anchor="middle" font-size="15" font-weight="700" fill="#0070F3">Review weaknesses</text><text x="563" y="696.5" text-anchor="middle" font-size="12.5" fill="#4a5d6f">below 70% · weakness feedback</text>
+<path d="M708,680 L886,680 L886,482 L732,482" stroke="#0070F3" stroke-width="1.6" fill="none" marker-end="url(#ab)" stroke-dasharray="5 4"/><text x="876" y="600" text-anchor="end" font-size="13" fill="#0070F3" font-weight="700">Retry</text>
+</svg>

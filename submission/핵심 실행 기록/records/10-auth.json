@@ -1,0 +1,25 @@
+{
+  "id": "10-auth",
+  "kind": "거절",
+  "title": "승인되지 않은 접근 거절",
+  "source": "code",
+  "situation": {
+    "request": "같은 PC의 다른 프로그램이 /api/projects 를 토큰 없이 호출"
+  },
+  "decision": "실행마다 새로 만드는 토큰을 앱 창 요청에만 붙이고, 토큰 없는 요청은 거절",
+  "result": {
+    "without_token": 403,
+    "with_token": 200,
+    "health_without_token": 200
+  },
+  "evidence": [
+    {
+      "file": "backend/server.py",
+      "path": "_auth()"
+    },
+    {
+      "file": "electron/main.js",
+      "path": "STUDY_TOKEN"
+    }
+  ]
+}

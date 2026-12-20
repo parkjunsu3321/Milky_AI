@@ -1,0 +1,39 @@
+{
+  "id": "05-drop-questions",
+  "kind": "거절",
+  "title": "퀴즈 문항 검증에서 문항 제외",
+  "source": "sample_project",
+  "situation": {
+    "chapter": "chapter_01",
+    "asked": 15
+  },
+  "decision": "출제와 별개의 호출이 정답을 모르는 상태로 풀어 보고 정답 불일치·모호·범위 밖·자명한 문항을 뺌",
+  "result": {
+    "kept": 10,
+    "short_answer": 3,
+    "dropped": {
+      "dropped_mismatch": 0,
+      "dropped_ambiguous": 0,
+      "dropped_obvious": 5,
+      "dropped_off_scope": 0
+    },
+    "difficulty_order": [
+      1,
+      2,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      9,
+      10
+    ]
+  },
+  "evidence": [
+    {
+      "file": "quiz_chapter_01.json",
+      "path": "verify"
+    }
+  ]
+}

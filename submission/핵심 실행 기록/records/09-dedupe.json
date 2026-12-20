@@ -1,0 +1,24 @@
+{
+  "id": "09-dedupe",
+  "kind": "중복",
+  "title": "같은 요청은 한 번만 실행",
+  "source": "code",
+  "situation": {
+    "request": "생성 중 버튼 재클릭 또는 새로 고침"
+  },
+  "decision": "요청마다 키(예: quiz:프로젝트:챕터)를 두고 같은 키의 작업이 돌고 있으면 그 작업 ID를 돌려줌",
+  "result": {
+    "same_key_same_job": true,
+    "other_key_new_job": true
+  },
+  "evidence": [
+    {
+      "file": "backend/server.py",
+      "path": "run_job()"
+    },
+    {
+      "file": "tests/test_core.py",
+      "path": "test_job_reuse"
+    }
+  ]
+}

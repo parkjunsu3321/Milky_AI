@@ -1,0 +1,25 @@
+{
+  "id": "04-keep",
+  "kind": "보류",
+  "title": "기준을 넘은 섹션은 손대지 않음",
+  "source": "sample_project",
+  "situation": {
+    "lecture": "chapter_01",
+    "section": "시퀀스 문제의 입력과 출력"
+  },
+  "decision": "첫 평가에서 기준을 넘어 다시 쓰지 않음(추가 LLM 호출 없음)",
+  "result": {
+    "rounds": [
+      8.6
+    ]
+  },
+  "evidence": [
+    {
+      "file": "lecture_chapter_01.json",
+      "path": "sections[시퀀스 문제의 입력과 출력].quality.rounds",
+      "value": [
+        8.6
+      ]
+    }
+  ]
+}

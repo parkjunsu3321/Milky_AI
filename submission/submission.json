@@ -1,0 +1,191 @@
+{
+  "title": "Milky AI",
+  "titleEn": "Milky AI",
+  "team": "Ark",
+  "commit": "fd146d4",
+  "repository": "https://github.com/parkjunsu3321/langchain_deepagent",
+  "statement": "본 산출물은 LangChain KR(랭체인코리아)이 주최하고 AIFactory(인공지능팩토리)가 주관하는 “2026 LangChain Personal Agent Hackathon”에 제출하기 위해 작성했습니다.",
+  "statementEn": "This work was prepared as a submission to the 2026 LangChain Personal Agent Hackathon, hosted by LangChain KR and organized by AIFactory.",
+  "summary": "목표만 정하면 공부 순서부터 복습까지 챙겨 주는 로컬 학습 에이전트입니다. 현재 배경 지식과 최종 학습 목표를 입력하면 LangChain Deep Agents 의 서브에이전트 4개(지식 분석, 챕터 설계, 자료 검색, 커리큘럼 검토)가 선수 관계가 있는 챕터 계획을 만들고, 챕터마다 강의, AI 튜터, 퀴즈, 채점, 약점 분석과 보충 강의를 내 PC 에서 이어서 진행합니다.",
+  "summaryEn": "A local study agent that takes care of everything from study order to review, once you set a goal. Enter your current background and final learning goal; the 4 subagents of LangChain Deep Agents (knowledge analysis, chapter design, resource search, curriculum review) build a chapter plan with prerequisites, and each chapter continues on your PC with a lecture, an AI tutor, a quiz, grading, weakness analysis and supplementary lectures.",
+  "user": "혼자 새 분야를 공부하는 사람",
+  "userEn": "Someone studying a new field alone",
+  "competition": {
+    "name": "2026 LangChain Personal Agent Hackathon",
+    "url": "https://aifactory.space/ko/competitions/9326",
+    "deadline": "2026-12-21T20:00:00+09:00",
+    "host": "LangChain KR(랭체인코리아) 주최, AIFactory(인공지능팩토리) 주관"
+  },
+  "documents": [
+    {
+      "label": "제출 자료 안내",
+      "file": "README.md"
+    },
+    {
+      "label": "Submission guide (EN)",
+      "file": "README.en.md"
+    },
+    {
+      "label": "설명서(PDF, 10쪽)",
+      "file": "Milky AI 설명서.pdf"
+    },
+    {
+      "label": "Description (EN, 10 pages)",
+      "file": "Milky AI Description.pdf"
+    },
+    {
+      "label": "시연 영상(MP4, 2분 22초)",
+      "file": "시연 영상/Milky AI 시연영상.mp4"
+    },
+    {
+      "label": "Demo video (EN, 2:22, English narration and subtitles)",
+      "file": "시연 영상/Milky AI Demo (EN).mp4"
+    },
+    {
+      "label": "Demo video subtitles (EN, SRT)",
+      "file": "시연 영상/Milky AI Demo (EN).srt"
+    },
+    {
+      "label": "README",
+      "file": "코드 및 실행 방법/03_README.md"
+    },
+    {
+      "label": "README (EN)",
+      "file": "코드 및 실행 방법/03_README.en.md"
+    },
+    {
+      "label": "실행 방법",
+      "file": "코드 및 실행 방법/04_실행_방법.pdf"
+    },
+    {
+      "label": "How to run (EN)",
+      "file": "코드 및 실행 방법/04_How_to_Run.pdf"
+    },
+    {
+      "label": "핵심 실행 기록(PDF)",
+      "file": "핵심 실행 기록/05_핵심_실행기록.pdf"
+    },
+    {
+      "label": "Key run records (EN)",
+      "file": "핵심 실행 기록/05_Key_Run_Records.pdf"
+    },
+    {
+      "label": "핵심 실행 기록(JSON 10건)",
+      "file": "핵심 실행 기록/records/"
+    },
+    {
+      "label": "실행 기록 대조 스크립트",
+      "file": "핵심 실행 기록/records.py"
+    },
+    {
+      "label": "Deep Agents 수행 단계·구현 범위·한계",
+      "file": "DeepAgents_구현범위_한계.pdf"
+    },
+    {
+      "label": "Deep Agents steps, scope, limitations (EN)",
+      "file": "DeepAgents_Scope_Limitations.pdf"
+    },
+    {
+      "label": "예제 데이터",
+      "file": "코드 및 실행 방법/예제_데이터/sample_project/"
+    },
+    {
+      "label": "소스 코드(고정 커밋)",
+      "file": "코드 및 실행 방법/소스코드_fd146d4.zip"
+    },
+    {
+      "label": "아키텍처",
+      "file": "코드 및 실행 방법/architecture.svg"
+    },
+    {
+      "label": "Architecture (EN)",
+      "file": "코드 및 실행 방법/architecture.en.svg"
+    }
+  ],
+  "requirements": [
+    {
+      "name": "10쪽 설명서",
+      "done": true,
+      "note": "한국어 Milky AI 설명서.pdf, 영어 Milky AI Description.pdf (각 10쪽)"
+    },
+    {
+      "name": "3분 이내 영상",
+      "done": true,
+      "note": "한국어 Milky AI 시연영상.mp4(2분 22초, 직접 녹음한 음성 해설), 영어 Milky AI Demo (EN).mp4(2분 22초, 같은 화면에 Piper 로컬 음성 합성 영어 해설과 영어 자막)"
+    },
+    {
+      "name": "소스 저장소",
+      "done": true,
+      "note": "README, 예제 데이터, 실행 방법, 고정 커밋 fd146d4 의 소스 ZIP 포함. GitHub 저장소는 제출 전에 공개 여부 확인 필요"
+    },
+    {
+      "name": "실행 기록 5건 이상",
+      "done": true,
+      "note": "10건(실행 2, 수정 1, 거절 3, 보류 3, 중복 1). PDF 와 JSON, records.py 로 예제 데이터·코드와 대조"
+    },
+    {
+      "name": "단계·범위·한계",
+      "done": true,
+      "note": "DeepAgents_구현범위_한계.pdf (영어 DeepAgents_Scope_Limitations.pdf), 설명서 4장·9장"
+    },
+    {
+      "name": "팀명",
+      "done": true,
+      "note": "Ark"
+    },
+    {
+      "name": "참가 신청과 제출",
+      "done": false,
+      "note": "대회 페이지에서 제출"
+    }
+  ],
+  "criteria": [
+    {
+      "name": "실제 유용성",
+      "points": 30,
+      "evidence": "배경 지식과 목표 두 칸 입력으로 계획, 강의, 튜터, 퀴즈, 약점 보충까지 한 앱에서 진행. 계획·강의·진도·약점이 PC 에 저장되어 다음에 켜도 이어짐. 공부 중 궁금한 내용을 위성·갈래 챕터로 바로 추가(예제 12개)"
+    },
+    {
+      "name": "판단 정확성",
+      "points": 25,
+      "evidence": "자료 URL 은 Tavily 검색 결과만 사용하고 없으면 0개(기록 02). 강의 섹션을 6개 기준으로 평가해 미달이면 재작성(기록 03: 7.0 → 8.17 → 8.33, 기록 04: 8.6 유지). 출제와 분리된 검증 호출이 15문항 중 자명한 5문항 제외(기록 05). 계획 그래프는 코드로 ID·순환 검사"
+    },
+    {
+      "name": "작업 완수",
+      "points": 20,
+      "evidence": "Deep Agents 서브에이전트 4개가 분석 → 설계 → 검색 → 검토 후 StudyGraph 구조화 출력, 검증 실패 시 오류를 붙여 최대 3회 재생성. 채점 후 통과 판정, 다음 챕터 열기, 약점 누적까지 자동 처리(기록 06)"
+    },
+    {
+      "name": "개인화",
+      "points": 15,
+      "evidence": "배경 지식을 반영해 CNN 은 다시 가르치지 않고 짧게 연결(기록 01). 역량 5개를 1~5 수준으로 평가. 개념별 숙달·약점을 누적해 다음 출제, 튜터, 강의의 ‘자주 하는 실수’에 실제 오답으로 반영"
+    },
+    {
+      "name": "통제·추적",
+      "points": 10,
+      "evidence": "섹션별 평가 회차 점수, 문항 검증 결과, 채점 전체 기록을 JSON 으로 저장. 채점한 퀴즈 잠금(409, 기록 08), 같은 요청 재사용(기록 09), 실행마다 바뀌는 로컬 API 토큰(403, 기록 10), 15분 시간 제한과 취소"
+    }
+  ],
+  "limits": [
+    "계획, 강의, 문항, 채점이 모델 응답에 의존합니다. 검증 단계도 LLM 이라 오류를 완전히 걸러 내지 못합니다. 예제 채점의 약점 설명은 실제 고른 답(26×26×8)과 다른 답(13×13×1)을 적었습니다. 점수와 정오 판정은 코드가 계산하므로 영향이 없습니다.",
+    "예제 채점은 문항 번호를 1부터 넘기는 수정(커밋 7cf2075) 전에 실행되어 약점 설명의 문항 번호가 0부터 셉니다(“문항 3”은 화면 4번).",
+    "예제 데이터는 프로젝트 1개, 채점 1회입니다. 학습 효과를 사람 대상으로 측정하지 않았습니다.",
+    "Deep Agents 는 계획 생성에만 쓰고, 강의·퀴즈·채점은 고정된 처리 순서입니다.",
+    "API 키 없이 재현하는 것은 저장된 결과의 대조와 LLM 이 없는 코드 경로까지입니다.",
+    "계획은 몇 분, 강의·퀴즈는 1~3분 걸리며 재작성과 검증으로 호출 수가 늘어납니다.",
+    "한 PC, 한 사용자, 파일 저장 기준이며 설치 파일(exe)은 없습니다. OpenAI API 를 쓰므로 인터넷 연결이 필요합니다.",
+    "앱 화면은 한국어만 있습니다. 영어 시연 영상의 해설은 합성 음성이고 화면은 한국어 그대로입니다.",
+    "이미지 주소 확인과 실제 접속 사이에 DNS 가 바뀌는 경우(DNS rebinding)는 막지 못합니다."
+  ],
+  "limitsEn": [
+    "Plan, lectures, questions and grading depend on model output. Verification is also an LLM, so not every error is filtered. In the sample grading, the weakness text names a different chosen answer (13×13×1) from the one recorded (26×26×8). Scores and right/wrong are computed by code and are not affected.",
+    "The sample grading ran before the fix that numbers questions from 1 (commit 7cf2075), so question numbers in its weakness text count from 0 (“question 3” is question 4 on screen).",
+    "The sample data is 1 project and 1 grading. Learning effect has not been measured with people.",
+    "Deep Agents is used only for planning; lectures, quizzes and grading follow a fixed order.",
+    "Reproducing without an API key covers re-checking saved results and the LLM-free code paths.",
+    "A plan takes a few minutes, a lecture or quiz 1–3 minutes; rewriting and verification add calls.",
+    "One PC, one user, file storage, no installer (exe). Needs an internet connection because the LLM is the OpenAI API.",
+    "The app UI is Korean only. In the English video, the narration is synthesized speech and the screens remain in Korean.",
+    "Cannot block DNS changes between checking an image address and connecting to it (DNS rebinding)."
+  ]
+}

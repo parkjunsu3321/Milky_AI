@@ -1,0 +1,102 @@
+{
+  "id": "01-plan",
+  "kind": "실행",
+  "title": "학습 계획 생성 (Deep Agents)",
+  "source": "sample_project",
+  "situation": {
+    "background": "CNN의 전반적인 기초를 알고 있다고 했지만 구체적인 학습 성취나 세부 주제는 확인되지 않았습니다. 따라서 CNN을 처음부터 다시 학습하기보다 필요한 개념을 짧게 연결하고, 시퀀스 데이터와 RNN, LSTM에 집중하도록 구성했습니다.",
+    "goal": "시퀀스 데이터의 특징과 RNN의 순차 처리 원리를 이해하고, 일반 RNN의 장기 의존성 문제 및 LSTM의 셀 상태와 게이트 작동 방식을 설명하며, 간단한 시퀀스 과제에 LSTM을 적용하고 결과를 해석합니다."
+  },
+  "decision": "knowledge-analyzer 가 아는 것과 부족한 것을 나누고, chapter-builder → resource-researcher(Tavily) → curriculum-reviewer 를 거쳐 StudyGraph 로 반환. 그래프 검증(ID 형식, 중복, 선수 ID, 순환) 통과",
+  "result": {
+    "known_knowledge": [
+      "CNN의 전반적인 기초 지식. 다만 합성곱, 풀링, 특징 맵 등 세부 항목별 이해 수준은 확인되지 않았습니다."
+    ],
+    "missing_knowledge_count": 6,
+    "skills": [
+      {
+        "name": "신경망·CNN 기초 이해",
+        "level": 2
+      },
+      {
+        "name": "CNN 특징 추출 이해",
+        "level": 2
+      },
+      {
+        "name": "시퀀스 데이터 이해",
+        "level": 1
+      },
+      {
+        "name": "RNN 구조와 순차 처리 이해",
+        "level": 1
+      },
+      {
+        "name": "LSTM 구조와 장기 의존성 이해",
+        "level": 1
+      }
+    ],
+    "chapters": [
+      {
+        "id": "chapter_01",
+        "title": "CNN에서 시퀀스 학습으로",
+        "prerequisites": [],
+        "resources": 2,
+        "hours": 1.5
+      },
+      {
+        "id": "chapter_02",
+        "title": "시퀀스 데이터와 시퀀스 모델링",
+        "prerequisites": [
+          "chapter_01"
+        ],
+        "resources": 1,
+        "hours": 2.5
+      },
+      {
+        "id": "chapter_03",
+        "title": "순환 신경망의 기본 구조",
+        "prerequisites": [
+          "chapter_02"
+        ],
+        "resources": 3,
+        "hours": 3.0
+      },
+      {
+        "id": "chapter_04",
+        "title": "RNN 학습과 장기 의존성 문제",
+        "prerequisites": [
+          "chapter_03"
+        ],
+        "resources": 2,
+        "hours": 3.5
+      },
+      {
+        "id": "chapter_05",
+        "title": "LSTM 구조와 정보 흐름",
+        "prerequisites": [
+          "chapter_04"
+        ],
+        "resources": 3,
+        "hours": 4.0
+      },
+      {
+        "id": "chapter_06",
+        "title": "LSTM 적용과 결과 해석",
+        "prerequisites": [
+          "chapter_02",
+          "chapter_05"
+        ],
+        "resources": 0,
+        "hours": 3.5
+      }
+    ],
+    "total_hours": 18.0,
+    "total_resources": 11
+  },
+  "evidence": [
+    {
+      "file": "plan.json",
+      "path": "chapters[*]"
+    }
+  ]
+}

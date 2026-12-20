@@ -1,0 +1,28 @@
+{
+  "id": "02-no-resource",
+  "kind": "보류",
+  "title": "근거 없는 자료는 만들지 않음",
+  "source": "sample_project",
+  "situation": {
+    "chapter": "chapter_06",
+    "title": "LSTM 적용과 결과 해석"
+  },
+  "decision": "규칙: 검색 도구가 반환한 실제 URL만 사용하고, 쓸 만한 결과가 없으면 개수를 줄인다",
+  "result": {
+    "resources": [],
+    "other_chapters": {
+      "chapter_01": 2,
+      "chapter_02": 1,
+      "chapter_03": 3,
+      "chapter_04": 2,
+      "chapter_05": 3
+    }
+  },
+  "evidence": [
+    {
+      "file": "plan.json",
+      "path": "chapters[chapter_06].resources",
+      "value": []
+    }
+  ]
+}

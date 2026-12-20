@@ -1,0 +1,24 @@
+{
+  "id": "08-regrade-locked",
+  "kind": "거절",
+  "title": "이미 채점한 퀴즈 재제출 거절",
+  "source": "code",
+  "situation": {
+    "request": "채점이 끝난(graded) 퀴즈 ID로 다시 제출"
+  },
+  "decision": "같은 문항으로 다시 점수를 받으면 숙달 기록이 왜곡되므로 재응시는 새 문항으로만",
+  "result": {
+    "status": 409,
+    "detail": "이미 채점한 검토입니다. 새 검토를 받아 주세요."
+  },
+  "evidence": [
+    {
+      "file": "backend/server.py",
+      "path": "grade()"
+    },
+    {
+      "file": "tests/test_core.py",
+      "path": "test_grade_lock_and_numbering"
+    }
+  ]
+}
